@@ -8,3 +8,6 @@
 __pycache__/
 *.pyc
 *.pyo
+
+# Optional browser-test dependencies
+node_modules/

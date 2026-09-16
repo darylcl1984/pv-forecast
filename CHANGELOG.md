@@ -4,6 +4,83 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [1.7.0] — 2026-09-16
+
+### Added
+- Add an optional “Understand your system” guide inside settings: panel count/wattage calculator, an interactive sunlight formula using the draft setup, and approximate performance-ratio calibration from at least three matching completed days.
+- Calculator results update the settings draft; only Save persists them. Calibration keeps the original forecast ratio separate so applying twice cannot compound the adjustment. Invalid inputs and ratios outside the supported range cannot be applied.
+
+### Changed
+- Add subtle translucent glass, warm highlights and depth to header controls and the settings sheet, with opaque fallbacks and reduced-transparency support. Keep the compact dashboard and chart legible.
+- Bump the service worker cache to v10.
+
+### Tests
+- Cover calculator arithmetic, inverter clipping, invalid inputs, calibration bounds, repeated application, draft cancellation and explicit saving; verify existing phone layouts and security checks.
+
+---
+
+## [1.6.2] — 2026-09-16
+
+### Changed
+- Give the charging interval its own soft green fill instead of mixing green over amber. Preserve the solar outline, cloud line, and under-curve clipping with a lighter diagonal texture.
+- Bump the service worker cache to v9 for the updated chart treatment.
+
+---
+
+## [1.6.1] — 2026-09-16
+
+### Changed
+- Warm the palette with sand, copper, and amber, including the summary figures, controls, and settings sheet.
+- Replace charging dots with visible lightning-and-duration badges: long windows in green, shorter windows in amber, with today's durations updating as time passes.
+- Restore charging highlights underneath the actual solar curve with a subtle diagonal texture.
+- Enable chart details by default, shade the area above inverter capacity, and keep the vertical scale tied to the configured inverter across all days.
+- Give touch readouts the full chart width while exploring.
+- Refresh the sunrise app/header/favicon artwork and add opaque maskable icons. Bump the service worker cache to v8.
+
+### Tests
+- Verify that charging highlights never extend above the curve, inverter capacity is visibly shaded, and changing days or hiding details preserves the chart scale.
+
+---
+
+## [1.6.0] — 2026-09-16
+
+### Changed
+- Redesign the mobile dashboard with a cream, amber, and muted green palette, larger main figures, 44px header controls, and a compact single-screen layout for common phone sizes.
+- Move setup into a modal sheet with a fixed save action, accessible labels, compass directions, inline explanations, and an advanced section. Closing discards unsaved changes.
+- Simplify the chart with optional cloud/inverter details and touch, drag, and keyboard readouts.
+- Show Today/Tomorrow labels, a separate charging-availability marker, and the actual number of forecast days.
+- Replace the old power meter with remaining-today energy and explicitly estimated current power; future days show peak output and time.
+- Add a visible refresh button and update age; keep the forecast visible during ordinary refreshes and refresh stale data on return.
+
+### Fixed
+- Charging windows use preceding-hour intervals, fractional daylight boundaries, and only upcoming time for today. Window times now agree with their durations.
+- Assign midnight hourly samples to the preceding day and integrate partial hours for remaining energy.
+- Keep the early-morning forecast visible before the first plotted hour.
+- Validate settings before saving, preserve valid zero angles, hide empty presets, and discard outdated search results.
+- Clear obsolete advice when a changed setup cannot retrieve a matching forecast.
+
+### Tests
+- Add forecast arithmetic and browser regression checks covering phone layouts, chart input, setup, validation, offline fallback, and safe location rendering.
+- Bump the service worker cache to v7 for the new app shell and font request.
+
+---
+
+## [1.5.1] — 2026-09-16
+
+### Security
+- Render geocoding names, regions, countries, and autocomplete messages as text to prevent cross-site scripting from malicious place labels.
+- Add a SHA-384 integrity check for Chart.js in both the page and service worker downloads.
+- Scope new offline caches to the app URL, limit caching to app assets and fonts, and preserve unrelated applications' caches during activation.
+- Prevent offline responses from being read from unrelated caches, and avoid persisting redirected responses.
+
+### Fixed
+- Await each offline navigation fallback so a missing exact URL can correctly fall back to the cached index.
+
+### Tests
+- Add security regression checks for malicious place labels, cache isolation, offline behavior, and chart integrity using `node --test tests/security.test.cjs`.
+
+---
+
 ## [1.5.0] — 2026-09-05
 
 ### Added

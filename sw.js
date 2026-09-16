@@ -1,5 +1,9 @@
-// v5 — 2026-09-05
-const CACHE_NAME = 'solar-forecast-v5';
+// v10 — 2026-09-16
+// CacheStorage is shared by every app on an origin, including GitHub Pages.
+const CACHE_PREFIX = `solar-forecast:${self.registration.scope}:`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CHART_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+const CHART_INTEGRITY = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD';
 
 const SHELL_ASSETS = [
   './',
@@ -10,20 +14,31 @@ const SHELL_ASSETS = [
   './icons/icon-96.png',
   './icons/icon-144.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
-];
+  './icons/icon-512.png',
+  './icons/icon-maskable-192.png',
+  './icons/icon-maskable-512.png'
+].map(path => new URL(path, self.registration.scope).href);
 
-// CDN assets — versioned/immutable, safe to cache-first indefinitely
 const CDN_ASSETS = [
-  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
-  'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap'
+  CHART_URL,
+  'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap'
 ];
+const STATIC_ASSETS = new Set([...SHELL_ASSETS, ...CDN_ASSETS]);
+const DOCUMENT_ASSETS = new Set(SHELL_ASSETS.slice(0, 2));
+
+function assetRequest(request) {
+  const url = typeof request === 'string' ? request : request.url;
+  // Verify executable bytes before precaching as well as on runtime fetches.
+  return url === CHART_URL
+    ? new Request(request, { integrity: CHART_INTEGRITY, mode: 'cors', credentials: 'omit' })
+    : request;
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => Promise.allSettled(
-        [...SHELL_ASSETS, ...CDN_ASSETS].map(url => cache.add(url))
+        [...SHELL_ASSETS, ...CDN_ASSETS].map(url => cache.add(assetRequest(url)))
       ))
       .then(() => self.skipWaiting())
   );
@@ -32,55 +47,50 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const hasShell = await cache.match('./') || await cache.match('./index.html');
-    // Keep the previous cache if this version never stored a document —
-    // otherwise a bump while offline bricks the installed app.
+    const hasShell = await cache.match(SHELL_ASSETS[0]) || await cache.match(SHELL_ASSETS[1]);
     if (hasShell) {
       const keys = await caches.keys();
-      await Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)));
+      // Migrate only known legacy app caches; leave other apps' caches alone.
+      await Promise.all(keys.filter(k => k !== CACHE_NAME
+        && (k.startsWith(CACHE_PREFIX) || /^solar-forecast-v[1-5]$/.test(k)))
+        .map(k => caches.delete(k)));
     }
     await self.clients.claim();
   })());
 });
 
-self.addEventListener('fetch', event => {
-  // Pass forecast / geocoding API calls straight through
-  if (event.request.url.includes('open-meteo.com')) return;
-  if (event.request.url.includes('photon.komoot.io')) return;
-
-  const url = new URL(event.request.url);
-  const isNavigate = event.request.mode === 'navigate'
-    || event.request.destination === 'document'
-    || url.pathname.endsWith('index.html');
-
-  // Network-first for navigations (GitHub Pages lives at /pv-forecast/, not /)
-  if (isNavigate) {
-    event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request)
-          .then(cached => cached || caches.match('./index.html') || caches.match('./')))
-    );
-    return;
+async function storeResponse(cache, request, response) {
+  if (response.ok && response.type !== 'opaque' && !response.redirected) {
+    // A full cache must not turn a successful network response into an error.
+    try { await cache.put(request, response.clone()); } catch (e) { /* best effort */ }
   }
+  return response;
+}
 
-  // Cache-first for CDN / static assets — with offline fallback
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (response.ok && response.type !== 'opaque') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => caches.match(event.request));
-    })
-  );
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const isFont = url.protocol === 'https:' && url.hostname === 'fonts.gstatic.com'
+    && request.destination === 'font';
+  // APIs, unrelated pages and unknown URLs must never enter the offline cache.
+  if (!STATIC_ASSETS.has(url.href) && !isFont) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    if (DOCUMENT_ASSETS.has(url.href)) {
+      try {
+        return await storeResponse(cache, request, await fetch(request));
+      } catch (e) {
+        const cached = await cache.match(request)
+          || await cache.match(SHELL_ASSETS[1])
+          || await cache.match(SHELL_ASSETS[0]);
+        return cached || Response.error();
+      }
+    }
+
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    return storeResponse(cache, request, await fetch(assetRequest(request)));
+  })());
 });

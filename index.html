@@ -6,1720 +6,938 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="PV Forecast">
-<meta name="theme-color" content="#f8f7f4">
+<meta name="theme-color" content="#fbf5e9">
 <title>Solar Forecast</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
   :root {
-    --sun: #E8950E; --sun-light: #FFF3D6; --sun-mid: #FCCF5A;
-    --sun-glow: rgba(232,149,14,0.12);
-    --sky: #4A9EE8; --sky-light: #E8F4FD;
-    --cloud: #90A4AE; --cloud-light: #ECEFF1;
-    --ev: #34C759; --ev-light: #E5F9EB;
-    --bg: #F8F7F4; --surface: #FEFCF8; --surface-alt: #F2F1EE;
-    --text: #1D1D1F; --text-2: #6E6E73; --text-3: #8E8E93;
-    --limit: #B87200; --limit-band: rgba(184,114,0,0.08);
-    --border: rgba(0,0,0,0.06); --border-strong: rgba(0,0,0,0.1);
-    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.03);
-    --shadow-md: 0 4px 12px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04);
-    --radius: 14px; --radius-sm: 10px; --radius-xs: 8px;
-    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
-    --font: 'Outfit', -apple-system, sans-serif;
-    --mono: 'IBM Plex Mono', ui-monospace, monospace;
-    --display: 'Space Grotesk', var(--font);
-    --bg-glow: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(232,149,14,0.09), transparent 55%);
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --bg:#fbf5e9; --surface:#fffaf0; --ink:#573c2c; --muted:#786957;
+    --line:#e7dcca; --sun:#a75a1a; --amber:#e69b2d; --wash:#ffe8ba;
+    --green:#326b46; --green-wash:#edf3df; --font:'Outfit',system-ui,sans-serif;
+    --display:'Space Grotesk',var(--font); --mono:'IBM Plex Mono',monospace;
   }
-  html { background: var(--bg); }
-  body {
-    font-family: var(--font); color: var(--text);
-    background: var(--bg-glow), var(--bg);
-    min-height: 100vh; min-height: 100dvh;
-    -webkit-font-smoothing: antialiased;
-    padding-top: var(--safe-top); padding-bottom: calc(var(--safe-bottom) + 20px);
-    overflow-x: hidden;
+  html { background:var(--bg); color:var(--ink); }
+  body { margin:0; font-family:var(--font); -webkit-font-smoothing:antialiased; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background:radial-gradient(ellipse at 15% 0,rgba(246,184,73,.13),transparent 48%); }
+  button,input,select { font:inherit; }
+  button { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  button,input,select,summary { touch-action:manipulation; }
+  button { color:inherit; }
+  button:disabled { opacity:.55; cursor:wait; }
+  button:focus-visible,summary:focus-visible,canvas:focus-visible { outline:3px solid var(--sun); outline-offset:3px; }
+  .hidden { display:none!important; }
+  .app { max-width:1120px; margin:auto; }
+  .header { display:flex; gap:10px; align-items:center; min-height:68px; padding:10px 16px; }
+  .brand-mark { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; flex-shrink:0; box-shadow:0 3px 9px #b5692420; }
+  .brand-mark img { width:36px; height:36px; }
+  .brand-copy { min-width:0; flex:1; }
+  h1 { margin:0; font-size:19px; font-weight:600; letter-spacing:-.6px; }
+  .location { color:var(--muted); font-size:12px; margin:2px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .icon-button { width:44px; height:44px; border:1px solid #e5d4b9; border-radius:14px; background:#fff9ec; display:grid; place-items:center; flex-shrink:0; }
+  .icon-button:hover { background:var(--surface); }
+  .icon-button svg { width:19px; height:19px; }
+  .icon-button.busy svg { animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .outlook { padding:0 16px; }
+  .section-top { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:29px; }
+  .eyebrow { font-size:11px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; margin:0; }
+  .freshness { color:var(--muted); font-size:11px; text-align:right; }
+  .freshness.offline { color:var(--sun); }
+  .weekly-scroll { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; padding:3px 0 5px; }
+  .weekly-scroll::-webkit-scrollbar { display:none; }
+  .day-card { flex:0 0 73px; scroll-snap-align:start; min-width:0; border:1px solid transparent; border-radius:15px; background:transparent; padding:9px 4px 8px; text-align:center; }
+  .day-card.active { background:linear-gradient(155deg,#ffe1a0,#fff0d4); border-color:#ddb66e; box-shadow:0 2px 5px #9c63250b; }
+  .day-name { font-size:12px; font-weight:500; white-space:nowrap; }
+  .day-date { color:var(--muted); font-size:11px; margin-top:2px; }
+  .day-energy { font-family:var(--display); font-size:20px; font-weight:500; letter-spacing:-.7px; margin-top:6px; }
+  .day-energy small { font:9px var(--font); color:var(--muted); letter-spacing:0; margin-left:2px; }
+  .day-bottom { display:flex; gap:4px; align-items:center; justify-content:center; color:var(--muted); font-size:12px; margin-top:4px; }
+  .charge-badge { display:inline-flex; align-items:center; gap:2px; min-height:18px; padding:2px 5px; border-radius:6px; font-size:10px; font-weight:500; white-space:nowrap; line-height:1.2; background:#eee6d8; color:#786957; }
+  .charge-badge svg { width:9px; height:11px; flex-shrink:0; }
+  .charge-badge.good { background:#d2e8b9; color:#285b36; }
+  .charge-badge.short { background:#f7dfb2; color:#82501c; }
+  .forecast { padding:6px 16px 0; min-width:0; }
+  .summary { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); background:linear-gradient(125deg,#fff4dc,#fffaf0 65%); border:1px solid #e7d4b4; border-radius:20px; padding:15px 18px; gap:16px; box-shadow:0 4px 14px #af75260a; }
+  .energy-label { color:var(--muted); font-size:12px; margin-bottom:2px; }
+  .energy-value { font-family:var(--display); font-weight:500; font-size:42px; line-height:1.12; letter-spacing:-2px; color:var(--sun); }
+  .energy-value span { font-family:var(--font); color:var(--muted); font-size:14px; font-weight:400; letter-spacing:0; margin-left:4px; }
+  .energy-caption { font-size:11px; color:var(--sun); margin-top:4px; }
+  .summary-side { border-left:1px solid var(--line); padding-left:16px; display:flex; flex-direction:column; justify-content:center; gap:9px; }
+  .mini-label { font-size:11px; color:var(--muted); }
+  .mini-value { font-family:var(--display); font-size:19px; font-weight:500; letter-spacing:-.5px; line-height:1.25; }
+  .mini-value small { font-family:var(--font); font-size:12px; font-weight:400; color:var(--muted); letter-spacing:0; }
+  .weather-row { display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:39px; font-size:12px; color:var(--muted); }
+  .weather-info { display:flex; align-items:center; gap:5px; min-width:0; }
+  #weatherDesc { white-space:nowrap; }
+  .sun-times { white-space:nowrap; font-size:11px; }
+  .sun-times span+span { margin-left:8px; }
+  .chart-panel { border-top:1px solid var(--line); }
+  .chart-toolbar { min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .chart-title { font-size:13px; font-weight:500; margin:0; }
+  .detail-toggle { display:flex; align-items:center; gap:6px; min-height:44px; padding:0 2px 0 10px; background:none; border:0; color:var(--muted); font-size:12px; }
+  .toggle-track { background:#d7dbd2; width:25px; height:15px; border-radius:20px; padding:2px; }
+  .toggle-track:after { content:''; display:block; background:#fff; width:11px; height:11px; border-radius:50%; transition:transform .15s; }
+  .detail-toggle[aria-pressed=true] .toggle-track { background:var(--green); }
+  .detail-toggle[aria-pressed=true] .toggle-track:after { transform:translateX(10px); }
+  .chart-canvas-wrap { height:clamp(155px,25dvh,245px); position:relative; }
+  #solarChart { touch-action:pan-y; }
+  .chart-readout { min-height:34px; display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; color:var(--muted); }
+  #chartReadout { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chart-readout.exploring .chart-key { display:none; }
+  .chart-key { white-space:nowrap; display:flex; align-items:center; gap:5px; }
+  .key-line { width:13px; height:3px; border-radius:2px; background:var(--amber); }
+  .charge-card { display:flex; align-items:center; gap:11px; padding:13px 14px; border:1px solid #d3dfbd; border-radius:16px; background:linear-gradient(110deg,#e5efce,#f1f5e7); color:var(--green); min-height:76px; }
+  .charge-symbol { display:grid; place-items:center; width:32px; height:32px; border-radius:11px; background:#d6e7b8; flex-shrink:0; }
+  .charge-symbol svg { width:18px; height:18px; }
+  .charge-copy { min-width:0; }
+  .charge-title { font-size:14px; font-weight:500; line-height:1.35; }
+  .charge-detail { font-size:11px; margin-top:3px; line-height:1.4; }
+  .charge-card.quiet { background:#eeefe9; border-color:#dde0d5; color:#5b6558; }
+  .charge-card.quiet .charge-symbol { background:#e0e4d9; }
+  .footer { text-align:center; color:var(--muted); font-size:10px; padding:13px 10px 12px; }
+  .footer a { color:inherit; text-decoration-color:#bec3b8; text-underline-offset:2px; }
+  .loading { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-size:13px; background:var(--bg); z-index:2; }
+  .loading-content { display:flex; gap:8px; align-items:center; }
+  .spinner { width:16px; height:16px; border:2px solid var(--line); border-top-color:var(--sun); border-radius:50%; animation:spin 1s linear infinite; }
+  .error-msg { color:#a13627; background:#fff0e9; border-radius:10px; padding:10px 12px; font-size:12px; margin:6px 0; }
+  .empty-chart { position:absolute; inset:0; display:grid; place-content:center; text-align:center; color:var(--muted); padding:16px; font-size:13px; gap:12px; }
+  .empty-chart button { justify-self:center; }
+  dialog { color:var(--ink); background:var(--surface); border:1px solid var(--line); padding:0; width:min(100%,520px); max-width:100%; max-height:calc(100dvh - 12px - env(safe-area-inset-top)); margin:auto auto 0; border-radius:24px 24px 0 0; box-shadow:0 -8px 60px #1a271b25; }
+  dialog[open] { display:flex; flex-direction:column; }
+  dialog::backdrop { background:rgba(29,38,28,.35); backdrop-filter:blur(4px); }
+  body:has(dialog[open]) { overflow:hidden; }
+  .sheet-header { padding:16px 20px 10px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; }
+  .sheet-header h2 { font-family:var(--display); font-weight:500; font-size:23px; letter-spacing:-.7px; margin:0; }
+  .sheet-header p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+  .sheet-body { padding:8px 20px 18px; overflow-y:auto; overscroll-behavior:contain; }
+  .sheet-footer { padding:12px 20px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); flex-shrink:0; background:var(--surface); }
+  .sheet-footer .primary { width:100%; }
+  .field-label { display:block; font-size:13px; font-weight:500; margin:0 0 7px; }
+  .field-help { font-size:12px; line-height:1.45; color:var(--muted); margin:6px 0 0; }
+  .field { min-width:0; }
+  .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px 12px; margin-top:18px; }
+  input,select { border:1px solid #d9cfbd; border-radius:11px; min-height:46px; padding:10px 12px; background:#fffcf5; color:var(--ink); font-size:16px; width:100%; }
+  input:focus,select:focus { outline:2px solid #d49b42; outline-offset:1px; }
+  input[aria-invalid=true] { border-color:#ac392e; }
+  .search-row { display:flex; gap:8px; align-items:start; }
+  .autocomplete-wrap { position:relative; flex:1; min-width:0; }
+  .autocomplete-list { border:1px solid var(--line); border-radius:12px; margin-top:6px; max-height:210px; overflow-y:auto; background:var(--surface); }
+  .ac-item { padding:12px; cursor:pointer; display:flex; flex-direction:column; gap:3px; border-bottom:1px solid var(--line); font-size:14px; }
+  .ac-item:last-child { border:0; }
+  .ac-item.active,.ac-item:hover { background:var(--wash); }
+  .ac-detail,.ac-empty { color:var(--muted); font-size:12px; }
+  .primary { background:#965021; color:#fffaf0; border:1px solid #965021; border-radius:12px; min-height:46px; padding:10px 15px; font-size:14px; font-weight:500; box-shadow:inset 0 1px 0 #ffffff20; }
+  .primary:hover { background:#7c3e18; }
+  .secondary { background:transparent; border:1px solid #cfd4c8; border-radius:11px; padding:10px 12px; min-height:44px; font-size:13px; }
+  .location-actions { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:8px 0 0; }
+  .location-actions .field-help { margin:0; }
+  .location-selection { background:var(--green-wash); color:var(--green); padding:10px 12px; border-radius:10px; font-size:13px; margin-top:8px; overflow-wrap:anywhere; }
+  .advanced { border-top:1px solid var(--line); margin-top:20px; padding-top:2px; }
+  .advanced summary { cursor:pointer; min-height:48px; align-content:center; font-size:14px; font-weight:500; }
+  .advanced .field-grid { margin-top:5px; }
+  .preset-row { display:flex; gap:6px; flex-wrap:wrap; }
+  #presetSection { margin-top:15px; }
+  /* Glass belongs to the controls and floating sheet; forecast content stays crisp. */
+  .icon-button { box-shadow:inset 0 1px 0 #ffffffd9,inset 0 -1px 0 #ffffff66,0 3px 10px #8b572316; }
+  dialog { border-color:#fff9eac9; box-shadow:inset 0 1px 0 #ffffff,0 18px 80px #55321440; }
+  dialog::backdrop { background:rgba(69,46,27,.24); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+  .sheet-header { background:linear-gradient(155deg,#ffffff66,#fff4db22); border-bottom:1px solid #b48c4314; }
+  .sheet-footer { box-shadow:0 -4px 18px #8b572309,inset 0 1px 0 #ffffffb3; }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .icon-button { background:linear-gradient(145deg,rgba(255,255,255,.78),rgba(255,244,217,.34)); border-color:#b8904f40; backdrop-filter:blur(12px) saturate(140%); -webkit-backdrop-filter:blur(12px) saturate(140%); }
+    .icon-button:hover { background:linear-gradient(145deg,#ffffffeb,#fff4dca6); }
+    dialog { background:rgba(255,250,240,.91); backdrop-filter:blur(28px) saturate(115%); -webkit-backdrop-filter:blur(28px) saturate(115%); }
+    .sheet-footer { background:rgba(255,250,240,.88); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
   }
-  .header {
-    display: flex; align-items: center; gap: 10px;
-    padding: 10px var(--space-4); text-align: left;
-    border-bottom: 1px solid var(--border);
-    position: sticky; top: 0; z-index: 100;
-    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    background: rgba(248,247,244,0.85);
+  .system-guide { margin-top:12px; border:1px solid #ddcfb5; border-radius:16px; background:#fffbf2; overflow:hidden; }
+  .system-guide>summary { list-style:none; cursor:pointer; min-height:64px; display:flex; align-items:center; gap:10px; padding:12px; }
+  .system-guide>summary::-webkit-details-marker { display:none; }
+  .guide-mark { width:32px; height:32px; display:grid; place-items:center; border-radius:10px; background:#fae9c6; color:var(--sun); flex-shrink:0; }
+  .guide-mark svg { width:19px; height:19px; }
+  .guide-heading { flex:1; font-size:14px; font-weight:500; }
+  .guide-heading small { display:block; margin-top:3px; color:var(--muted); font-size:11px; font-weight:400; }
+  .guide-chevron { color:var(--sun); font-size:20px; }
+  .system-guide[open] .guide-chevron { transform:rotate(90deg); }
+  .guide-content { border-top:1px solid var(--line); padding:12px; }
+  .guide-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:3px; gap:3px; background:#f0e8d9; border-radius:11px; margin-bottom:16px; }
+  .guide-tabs button { border:0; border-radius:8px; min-height:44px; padding:5px 3px; background:transparent; font-size:12px; }
+  .guide-tabs button[aria-pressed=true] { background:#fffcf6; color:var(--sun); box-shadow:0 1px 4px #75502214; font-weight:500; }
+  .guide-panel h3 { margin:0 0 7px; font-family:var(--display); font-size:19px; font-weight:500; letter-spacing:-.5px; }
+  .guide-panel p { color:var(--muted); font-size:12px; line-height:1.5; margin:8px 0; }
+  .guide-panel .field-grid { gap:12px; margin-top:15px; }
+  .guide-panel .field-label { font-size:12px; }
+  .guide-result { display:flex; align-items:center; justify-content:space-between; gap:12px; background:#edf3e3; border:1px solid #d5e1c4; padding:12px; border-radius:12px; margin:14px 0 10px; }
+  .guide-result .result-number { color:var(--green); font-family:var(--display); font-size:28px; letter-spacing:-1px; line-height:1.2; }
+  .guide-result .result-number small { font:13px var(--font); letter-spacing:0; }
+  .guide-result .result-label { color:var(--green); font-size:11px; line-height:1.4; margin-top:3px; }
+  .guide-result .secondary { font-size:12px; padding:8px 11px; border-color:#bac9aa; flex-shrink:0; }
+  .guide-result button:disabled { cursor:default; }
+  .guide-message { min-height:18px; font-size:12px; color:var(--muted); line-height:1.5; }
+  .guide-note { padding:10px 11px; background:#f7efdf; border-radius:10px; }
+  .guide-note strong { color:var(--ink); font-weight:500; }
+  .guide-steps { margin:10px 0; padding-left:20px; font-size:12px; line-height:1.5; color:var(--muted); }
+  .guide-steps li+li { margin-top:7px; }
+  .formula-flow { display:flex; align-items:center; gap:7px; justify-content:space-between; margin:16px 0; }
+  .formula-factor { flex:1; min-width:0; text-align:center; }
+  .formula-factor b { display:block; font:500 20px var(--display); color:var(--sun); letter-spacing:-.5px; }
+  .formula-factor span { color:var(--muted); font-size:11px; }
+  .formula-operator { color:#ae9170; }
+  .sun-slider-label { display:flex; justify-content:space-between; gap:8px; align-items:center; font-size:13px; margin-top:12px; }
+  input[type=range] { accent-color:var(--sun); padding:0; background:none; border:0; min-height:44px; touch-action:pan-y; }
+  .guide-notice { padding:10px 12px; border-radius:10px; background:#e6efda; color:var(--green); font-size:12px; margin-top:12px; line-height:1.4; }
+  @media(prefers-reduced-transparency:reduce) {
+    .icon-button,.icon-button:hover,dialog,.sheet-footer { background:var(--surface); backdrop-filter:none; -webkit-backdrop-filter:none; }
+    dialog::backdrop { background:rgba(69,46,27,.45); backdrop-filter:none; -webkit-backdrop-filter:none; }
   }
-  .header-icon {
-    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
-    background: linear-gradient(145deg, #FFF8E8, var(--sun-light));
-    display: inline-flex; align-items: center; justify-content: center;
-    box-shadow: var(--shadow-sm);
+  @media(min-width:900px) {
+    body { padding:30px; }
+    .header { padding:14px 24px 25px; }
+    h1 { font-size:23px; }
+    .location { font-size:14px; }
+    .workspace { display:grid; grid-template-columns:250px 1fr; border:1px solid var(--line); border-radius:24px; background:var(--surface); overflow:hidden; }
+    .outlook { padding:18px 16px; background:#f6efde; border-right:1px solid var(--line); }
+    .section-top { flex-wrap:wrap; margin-bottom:12px; }
+    .weekly-scroll { flex-direction:column; overflow-x:visible; gap:5px; }
+    .day-card { flex:unset; display:grid; grid-template-columns:1fr auto; text-align:left; padding:12px; }
+    .day-name { font-size:14px; }
+    .day-date { grid-column:1; }
+    .day-energy { grid-column:2; grid-row:1/3; margin:0; align-self:center; font-size:25px; }
+    .day-bottom { grid-column:1/3; justify-content:flex-start; font-size:11px; }
+    .forecast { padding:25px 28px; min-width:0; }
+    .summary { padding:23px; }
+    .energy-value { font-size:54px; }
+    .energy-label,.mini-label { font-size:13px; }
+    .energy-caption { font-size:12px; }
+    .mini-value { font-size:24px; }
+    .weather-row { min-height:51px; font-size:14px; }
+    .sun-times { font-size:12px; }
+    .chart-canvas-wrap { height:290px; }
+    .chart-readout { font-size:12px; min-height:40px; }
+    .charge-title { font-size:16px; }
+    .charge-detail { font-size:12px; }
+    dialog { margin:auto; border-radius:24px; max-height:90dvh; }
+    .footer { font-size:12px; padding-top:18px; }
   }
-  .header-icon svg circle { fill: var(--sun); opacity: 1; }
-  .header-icon svg path { stroke: var(--sun); }
-  .header h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.035em; }
-  .header-sub { display: none; font-size: 12px; color: var(--text-2); margin-top: 2px; font-family: var(--mono); }
-
-  .weekly-section { padding: var(--space-3) var(--space-3) 0; }
-  .section-title-row {
-    display: flex; align-items: baseline; justify-content: space-between;
-    margin-bottom: var(--space-2); padding: 0 2px;
+  @media(max-width:899px) and (max-height:740px) {
+    .header { min-height:60px; padding-top:6px; padding-bottom:6px; }
+    .day-card { padding-top:6px; padding-bottom:6px; }
+    .day-energy { margin-top:3px; font-size:18px; }
+    .summary { padding:11px 15px; }
+    .energy-value { font-size:36px; }
+    .summary-side { gap:5px; }
+    .weather-row { min-height:33px; }
+    .chart-canvas-wrap { height:clamp(125px,22dvh,160px); }
+    .charge-card { min-height:67px; padding:10px 12px; }
+    .footer { padding-top:10px; padding-bottom:8px; }
   }
-  .section-title {
-    font-size: 11px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.06em; color: var(--text-3); white-space: nowrap;
+  @media(max-width:360px) {
+    .header { gap:7px; padding-left:12px; padding-right:12px; }
+    h1 { font-size:17px; }
+    .brand-mark { display:none; }
+    .outlook,.forecast { padding-left:12px; padding-right:12px; }
+    .weather-info { gap:3px; font-size:11px; }
+    .sun-times { font-size:10px; }
+    .summary { gap:10px; padding-left:12px; padding-right:12px; }
+    .summary-side { padding-left:10px; }
+    .charge-title { font-size:13px; }
+    .chart-key { display:none; }
   }
-  .section-location {
-    font-size: 10px; color: var(--text-2); font-family: var(--mono);
-    text-align: right; white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; max-width: 62%; margin-left: var(--space-2);
-  }
-  .weekly-scroll {
-    display: flex; gap: var(--space-2); overflow-x: auto;
-    scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: var(--space-1);
-  }
-  .weekly-scroll::-webkit-scrollbar { display: none; }
-  .day-card {
-    flex: 0 0 auto; min-width: 72px; padding: 8px 10px 6px;
-    background: transparent; border-radius: var(--radius-sm);
-    border: none; text-align: center;
-    cursor: pointer; transition: background 0.2s ease, box-shadow 0.2s ease;
-    user-select: none; -webkit-user-select: none; margin: 0;
-    font: inherit; color: inherit; appearance: none; -webkit-appearance: none;
-  }
-  .day-card:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
-  .day-card.active {
-    background: var(--sun-light);
-    box-shadow: inset 3px 0 0 var(--sun);
-  }
-  .day-card .day-name { font-size: 10px; font-weight: 500; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
-  .day-card .day-date { font-size: 13px; font-weight: 600; color: var(--text); margin: 2px 0; }
-  .day-card .day-cloud { font-size: 10px; color: var(--text-2); margin-top: 2px; }
-  .day-card .spark { display: block; margin: 3px auto 2px; }
-  .kwh-badge {
-    display: inline-flex; align-items: baseline; gap: 2px;
-    padding: 0; border-radius: 0; margin: 2px 0; background: none;
-  }
-  .kwh-badge .kval { font-size: 15px; font-weight: 500; font-family: var(--mono); }
-  .kwh-badge .kunit { font-size: 9px; font-weight: 400; color: var(--text-3); }
-  .kwh-badge.ev-good  { color: #3D8B5E; background: none; }
-  .kwh-badge.ev-part  { color: #B87200; background: none; }
-  .kwh-badge.ev-none  { color: #BE3D28; background: none; }
-
-  .stats-wrap {
-    padding: var(--space-2) var(--space-3) 0; width: 100%;
-  }
-  .stats {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.2fr);
-    gap: 0; align-items: stretch;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
-    padding: 10px 12px;
-  }
-  .stat-energy {
-    min-width: 0;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    text-align: center;
-    border-right: 1px solid var(--border);
-    padding: 0 10px 0 0;
-    margin-right: 10px;
-  }
-  .stat-energy .stat-line { justify-content: center; }
-  .stat-energy .stat-value { font-size: 24px; }
-  .stat-meter { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .stat-label {
-    font-size: 10px; font-weight: 500; text-transform: uppercase;
-    letter-spacing: 0.05em; color: var(--text-3);
-  }
-  .stat-line {
-    display: flex; align-items: baseline; gap: 4px; min-width: 0;
-  }
-  .stat-value {
-    font-size: 22px; font-weight: 500; font-family: var(--display);
-    letter-spacing: -0.02em; line-height: 1.1;
-    color: var(--sun); white-space: nowrap;
-  }
-  .stat-unit {
-    font-size: 10px; font-weight: 400; color: rgba(232,149,14,0.7);
-    font-family: var(--font); line-height: 1;
-  }
-  .stat-context {
-    font-size: 10px; font-family: var(--mono); color: var(--text-2);
-    letter-spacing: 0.01em; line-height: 1.3; margin-top: 2px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .stat-context.up { color: #3D8B5E; }
-  .stat-context.down { color: #BE3D28; }
-
-  /* Meter: NOW left, PEAK centred on tick; time under tick */
-  .meter-body {
-    display: block; position: relative;
-    padding-top: 40px;
-  }
-  .meter-labels { display: contents; }
-  .meter-now-label {
-    position: absolute; left: 0; top: 0; z-index: 3;
-    text-align: left; min-width: 0;
-  }
-  .meter-peak-label {
-    position: absolute; top: 0; z-index: 2;
-    text-align: center; transform: translateX(-50%);
-    pointer-events: none; white-space: nowrap; min-width: 0;
-  }
-  .meter-now-label .stat-value,
-  .meter-peak-label .stat-value { font-size: 15px; }
-  .meter-peak-label .stat-value { color: var(--text); }
-  .meter-peak-label .stat-unit { color: var(--text-3); }
-  .meter-peak-label .stat-line { justify-content: center; }
-  .meter-now-label.is-night .stat-value,
-  .meter-now-label.is-night .stat-unit { color: var(--text-3); }
-  .meter-peak-label.tick-only .stat-label,
-  .meter-peak-label.tick-only .stat-line { display: none; }
-  .meter-track-wrap { position: relative; }
-  .meter-track {
-    position: relative; width: 100%; height: 8px; border-radius: 20px;
-    background: var(--surface-alt); overflow: visible;
-  }
-  .meter-fill {
-    height: 100%; width: 0%; border-radius: 20px;
-    background: var(--sun); transition: width 0.3s ease;
-  }
-  .meter-track.is-night .meter-fill { background: var(--cloud); }
-  .meter-tick {
-    position: absolute; top: -3px; bottom: -3px; width: 2px;
-    background: var(--text-2); border-radius: 1px;
-    transform: translateX(-50%); z-index: 2;
-  }
-  .meter-tick.hidden { display: none; }
-  .meter-under {
-    position: relative; margin-top: 4px; min-height: 14px;
-  }
-  .meter-peak-time {
-    position: absolute; left: 0; top: 0;
-    transform: translateX(-50%);
-    font-family: var(--mono); font-size: 10px; color: var(--text-2);
-    line-height: 14px; white-space: nowrap; pointer-events: none; z-index: 2;
-  }
-  .meter-peak-time.hidden { display: none; }
-  .stat-context { display: none; }
-
-  .info-strip {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: var(--space-2) var(--space-3); font-size: 12px;
-  }
-  .info-weather { display: flex; align-items: center; gap: 6px; }
-  .weather-emoji { font-size: 18px; line-height: 1; }
-  .weather-desc { color: var(--text-2); font-weight: 500; font-size: 12px; }
-  .weather-temps { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
-  .info-sun { display: flex; align-items: center; gap: var(--space-3); font-family: var(--mono); font-size: 11px; color: var(--text-3); }
-  .info-sun span { display: flex; align-items: center; gap: 4px; }
-
-  /* Mobile: stats summary above chart (same hierarchy as desktop) */
-  .right-col { display: flex; flex-direction: column; }
-  .stats-wrap   { order: 1; }
-  .info-strip   { order: 2; }
-  .chart-section { order: 3; padding: var(--space-2) var(--space-2) 0; margin: 0 auto; width: 100%; }
-  .config-panel { order: 4; }
-  .chart-container {
-    background: transparent; border-radius: var(--radius);
-    border: none;
-    padding: var(--space-2) 0 0;
-    box-shadow: none; position: relative;
-  }
-  .chart-canvas-wrap { position: relative; height: 260px; width: 100%; }
-  .chart-legend {
-    display: grid; grid-template-columns: auto 1fr auto;
-    align-items: center; gap: 4px 6px;
-    padding: 6px 0 8px; font-size: 10px; color: var(--text-3);
-    border-bottom: 1px solid var(--border);
-  }
-  .chart-legend-axis {
-    font-family: var(--mono); font-size: 9px; font-weight: 500;
-    letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3);
-    white-space: nowrap; min-width: 0;
-  }
-  .chart-legend-items {
-    display: flex; justify-content: center; flex-wrap: wrap;
-    gap: 6px 10px; min-width: 0;
-  }
-  .chart-legend-items span { display: flex; align-items: center; gap: 4px; }
-  .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-
-  .spinner-overlay {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: rgba(254,252,248,0.8); border-radius: var(--radius); z-index: 10;
-    backdrop-filter: blur(4px);
-  }
-  .spinner { width: 28px; height: 28px; border: 2.5px solid var(--border-strong); border-top-color: var(--sun); border-radius: 50%; animation: spin 0.7s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg) } }
-
-  .ev-strip {
-    margin: 0; padding: 0;
-    width: 100%; box-sizing: border-box;
-  }
-  .ev-card {
-    background: var(--ev-light); border: none;
-    border-left: 3px solid var(--ev);
-    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-    padding: 12px 14px;
-    display: flex; align-items: center; gap: 10px; font-size: 12px; color: #1B7A34;
-    width: 100%; box-sizing: border-box;
-  }
-  .ev-card .ev-icon { font-size: 18px; }
-  .ev-card .ev-label { font-weight: 500; }
-  .ev-card .ev-detail { font-family: var(--mono); font-size: 11px; opacity: 0.8; }
-  .ev-card.part-window { background: var(--sun-light); border-left-color: var(--sun); color: #B87200; }
-  .ev-card.no-window   { background: #FEECEC; border-left-color: #C0392B; color: #C0392B; }
-
-  @keyframes ring-ccw { to { transform: rotate(-360deg); } }
-  /* Gear icon in header */
-  .header-gear-wrap {
-    position: relative; margin-left: auto; flex-shrink: 0;
-    border-radius: 9px; padding: 2px; overflow: hidden;
-  }
-  .header-gear-wrap::before {
-    content: ''; position: absolute; inset: -150%;
-    background: conic-gradient(
-      rgba(232,149,14,0) 0%, rgba(232,149,14,0) 30%,
-      rgba(232,149,14,0.75) 50%,
-      rgba(232,149,14,0) 70%, rgba(232,149,14,0) 100%
-    );
-    animation: ring-ccw 4s linear infinite;
-  }
-  .header-gear-wrap.no-ring::before { display: none; }
-  .header-gear {
-    background: var(--surface-alt); border: 1px solid var(--border);
-    border-radius: 7px; padding: 6px; cursor: pointer;
-    color: var(--text-2); display: flex; align-items: center; justify-content: center;
-    position: relative; z-index: 1; transition: all 0.15s;
-  }
-  .header-gear.active { background: var(--sun-light); border-color: rgba(232,149,14,0.4); color: var(--sun); }
-  .header-gear:active { transform: scale(0.93); }
-  .config-panel { margin: var(--space-3) auto 0; padding: 0 var(--space-4); animation: slideDown 0.25s ease; }
-  @keyframes slideDown { from { opacity: 0; transform: translateY(-6px) } }
-  .config-inner {
-    background: var(--surface); border-radius: var(--radius);
-    border: 1px solid var(--border); padding: 18px; box-shadow: var(--shadow-md);
-  }
-  .field-label { display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); margin-bottom: 5px; }
-  .hint-icon {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 12px; height: 12px; border-radius: 50%;
-    border: 1px solid var(--text-3); color: var(--text-3);
-    font-size: 8px; font-weight: 600; font-style: italic;
-    font-family: var(--font); text-transform: none; letter-spacing: 0;
-    cursor: pointer; opacity: 0.55; vertical-align: middle; margin-left: 4px;
-    user-select: none; -webkit-user-select: none; transition: opacity 0.15s;
-    flex-shrink: 0; line-height: 1;
-  }
-  .hint-icon:hover { opacity: 1; }
-  .hint-text {
-    display: none; font-size: 10px; color: var(--text-2); line-height: 1.4;
-    margin: 3px 0 5px; padding: 5px 8px; font-style: italic;
-    background: var(--surface-alt); border-radius: 5px;
-    border-left: 2px solid rgba(232,149,14,0.5);
-  }
-  .hint-text.hint-visible { display: block; }
-  .text-input, .num-input {
-    background: var(--surface-alt); border: 1px solid var(--border-strong);
-    border-radius: var(--radius-xs); padding: 9px 12px; color: var(--text);
-    font-size: 14px; font-family: var(--font); outline: none; width: 100%; transition: border-color 0.15s;
-  }
-  .text-input:focus, .num-input:focus { border-color: var(--sun); box-shadow: 0 0 0 3px var(--sun-glow); }
-  .text-input::placeholder { color: var(--text-3); }
-  .num-input { font-family: var(--mono); font-size: 13px; }
-  .num-input.is-default { border-bottom: 1.5px dashed rgba(232,149,14,0.5); }
-  .search-row { display: flex; gap: 8px; margin-bottom: 14px; }
-  .autocomplete-wrap { flex: 1; position: relative; }
-  .autocomplete-list {
-    position: absolute; top: 100%; left: 0; right: 0; z-index: 50;
-    background: var(--surface); border: 1px solid var(--border-strong);
-    border-top: none; border-radius: 0 0 var(--radius-xs) var(--radius-xs);
-    box-shadow: var(--shadow-md); max-height: 220px; overflow-y: auto;
-  }
-  .ac-item {
-    padding: 10px 12px; cursor: pointer; font-size: 13px;
-    border-bottom: 1px solid var(--border); transition: background 0.1s;
-    display: flex; flex-direction: column; gap: 1px;
-  }
-  .ac-item:last-child { border-bottom: none; }
-  .ac-item:hover, .ac-item:active, .ac-item.active { background: var(--sun-light); }
-  .ac-item .ac-name { font-weight: 500; color: var(--text); }
-  .ac-item .ac-detail { font-size: 11px; color: var(--text-3); font-family: var(--mono); }
-  .ac-item.ac-empty { cursor: default; color: var(--text-3); font-size: 12px; }
-  .ac-item.ac-empty:hover { background: transparent; }
-  .places-attrib { font-size: 9px; font-family: var(--mono); color: var(--text-3); margin: -8px 0 12px; }
-  .btn-primary {
-    background: var(--sun); border: none; border-radius: var(--radius-xs);
-    padding: 9px 16px; color: white; font-weight: 600; font-size: 13px;
-    font-family: var(--font); cursor: pointer; white-space: nowrap; transition: all 0.15s;
-  }
-  .btn-primary:active { transform: scale(0.97); opacity: 0.9; }
-  .btn-secondary {
-    background: var(--surface-alt); border: 1px solid var(--border-strong);
-    border-radius: 6px; padding: 5px 12px; color: var(--text-2);
-    font-size: 11px; font-weight: 500; font-family: var(--font); cursor: pointer;
-  }
-  .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .config-summary { text-align: center; padding: 10px 0 0; font-size: 10px; font-family: var(--mono); color: var(--text-2); }
-  .ev-config { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
-  .footer { text-align: center; padding: 20px 16px 0; font-size: 10px; font-family: var(--mono); color: var(--text-2); }
-  .footer a { color: var(--text-2); }
-  .sidebar-footer { display: none; }
-  .offline-badge {
-    display: none; position: fixed; top: 8px; right: 8px; z-index: 200;
-    background: var(--cloud); color: white; font-size: 10px; font-weight: 600;
-    padding: 4px 10px; border-radius: 20px; font-family: var(--mono);
-  }
-  .offline-badge.show { display: block; }
-  .hidden { display: none !important; }
-  .error-msg { text-align: center; padding: 32px; color: #E53935; font-size: 13px; }
-  .config-summary-card { display: none; }
-  .config-collapse-btn { display: none; }
-
-  /* ── Desktop layout ── */
-  @media (min-width: 900px) {
-    .header {
-      position: static; gap: 14px;
-      padding: 16px 28px;
-      max-width: 1280px; margin: 0 auto;
-    }
-    .header-icon { width: 36px; height: 36px; border-radius: 10px; }
-    .header h1 { font-size: 18px; }
-    .header-sub { display: block; margin-top: 1px; }
-
-    .app-layout {
-      display: grid; grid-template-columns: 300px 1fr;
-      max-width: 1280px; margin: 0 auto;
-      border-top: 1px solid var(--border);
-    }
-    .left-col {
-      position: sticky; top: 0; height: 100vh;
-      overflow-y: auto; scrollbar-width: none;
-      border-right: 1px solid var(--border);
-      padding-bottom: 24px;
-    }
-    .left-col::-webkit-scrollbar { display: none; }
-    .right-col { display: block; min-width: 0; padding-bottom: 32px; }
-
-    /* Vertical day cards */
-    .weekly-section { padding: var(--space-4) var(--space-3) 0; }
-    .weekly-scroll { flex-direction: column; overflow-x: visible; gap: 6px; }
-    .day-card {
-      display: flex; align-items: center; gap: 8px;
-      min-width: unset; width: 100%; text-align: left; padding: 9px 12px;
-    }
-    .day-card.active { box-shadow: inset 3px 0 0 var(--sun); }
-    .day-card .day-name { width: 28px; margin: 0; flex-shrink: 0; }
-    .day-card .day-date { flex: 1; font-size: 12px; margin: 0; min-width: 0; }
-    .day-card .spark { margin: 0; flex-shrink: 0; }
-    .day-card .day-cloud { margin-top: 0; flex-shrink: 0; }
-
-    /* Gear available on desktop too — same entry as mobile */
-    .header-gear-wrap { display: block; }
-    .config-panel { margin: var(--space-2) 0 0; padding: 0 var(--space-3); animation: none; }
-    .config-panel .config-inner {
-      box-shadow: none; border-color: transparent;
-      background: transparent; padding: 0;
-    }
-    .config-panel .config-inner .field-label { color: var(--text-3); }
-
-    /* Summary card — collapsed state on desktop */
-    .config-summary-card {
-      display: flex; flex-direction: column; gap: 4px;
-      margin: 8px 12px 0; padding: 10px 12px;
-      background: var(--surface); border-radius: var(--radius-sm);
-      border: 1px solid var(--border); cursor: pointer;
-      transition: border-color 0.15s; box-shadow: var(--shadow-sm);
-    }
-    .config-summary-card:hover { border-color: var(--border-strong); }
-    .config-summary-card.hidden { display: none; }
-    .config-summary-top { display: flex; align-items: center; gap: 8px; }
-    .config-summary-loc { font-size: 13px; font-weight: 600; color: var(--text); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .config-summary-params { font-size: 10px; font-family: var(--mono); color: var(--text-2); padding-top: 2px; }
-    .config-summary-edit {
-      background: none; border: 1px solid var(--border-strong);
-      border-radius: 5px; padding: 3px 9px; font-size: 10px;
-      font-family: var(--font); color: var(--text-2); cursor: pointer;
-      flex-shrink: 0; transition: all 0.15s;
-    }
-    .config-summary-edit:hover { border-color: var(--sun); color: var(--sun); }
-
-    /* Collapse button — inside config panel, desktop only */
-    .config-collapse-btn {
-      display: block; background: none; border: none;
-      font-size: 10px; font-family: var(--mono); color: var(--text-3);
-      cursor: pointer; padding: 0 0 12px; text-align: right; width: 100%;
-      letter-spacing: 0.02em; transition: color 0.15s;
-    }
-    .config-collapse-btn:hover { color: var(--text-2); }
-
-    /* Location in section title hidden on desktop — header shows it */
-    .section-location { display: none; }
-
-    /* Right col — stats align to chart plot (approx. Chart.js axis insets) */
-    .stats-wrap { padding: 12px var(--space-5) 0; }
-    .stats {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
-      gap: 0; align-items: stretch;
-      margin-left: 44px; margin-right: 40px; padding: 12px 14px;
-    }
-    .stat-energy {
-      border-right: 1px solid var(--border);
-      padding: 0 12px 0 0;
-      margin-right: 12px;
-    }
-    /* Slightly larger Estimated so it reads as the hero, top-aligned with NOW/Peak */
-    .stat-energy .stat-value { font-size: 32px; }
-    .stat-energy .stat-unit { font-size: 12px; }
-
-    .meter-body { padding-top: 48px; }
-    .meter-now-label .stat-value,
-    .meter-peak-label .stat-value { font-size: 18px; }
-    .meter-track-wrap { margin-top: 0; }
-    .info-strip { padding: var(--space-2) var(--space-5); }
-    .chart-section { order: unset; padding: 0 var(--space-5); width: auto; }
-    .chart-container {
-      border-bottom: 1px solid var(--border);
-      padding: var(--space-3) var(--space-2) var(--space-1) 0;
-    }
-    .chart-canvas-wrap { height: 320px; }
-    .chart-legend {
-      display: flex; justify-content: center; gap: var(--space-4);
-      grid-template-columns: none;
-      border-bottom: none;
-      padding: 6px 2px 2px;
-    }
-    .chart-legend-axis { display: none; }
-    .chart-legend-items { display: contents; }
-    .ev-strip { margin: var(--space-3) 0 0; padding: 0; }
-    .ev-card { border-radius: var(--radius-sm); }
-
-    /* Footer: hide main footer on desktop, use sidebar-footer instead */
-    .footer { display: none; }
-    .sidebar-footer {
-      display: block; font-size: 10px; font-family: var(--mono); color: var(--text-2);
-      padding: 12px 12px 16px; border-top: 1px solid var(--border); margin-top: 16px;
-      position: sticky; bottom: 0; background: var(--bg);
-    }
-    .sidebar-footer a { color: var(--text-2); }
-  }
+  @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
 </style>
 </head>
 <body>
-
-<div class="offline-badge" id="offlineBadge">Cached</div>
-
-<div class="header">
-  <div class="header-icon">
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <circle cx="10" cy="10" r="4.5" fill="var(--sun)"/>
-      <path d="M10 1v2.5M10 16.5V19M1 10h2.5M16.5 10H19M3.7 3.7l1.8 1.8M14.5 14.5l1.8 1.8M3.7 16.3l1.8-1.8M14.5 5.5l1.8-1.8" stroke="var(--sun)" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>
-  </div>
-  <h1>Solar Forecast</h1>
-  <p class="header-sub" id="locationLabel">Loading…</p>
-  <div class="header-gear-wrap no-ring" id="headerGearWrap">
-    <button class="header-gear" id="headerGear" aria-label="Configure system">
-      <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-        <path d="M2 4.5h11M2 7.5h11M2 10.5h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        <circle cx="5" cy="4.5" r="1.6" fill="currentColor"/>
-        <circle cx="10" cy="7.5" r="1.6" fill="currentColor"/>
-        <circle cx="5" cy="10.5" r="1.6" fill="currentColor"/>
-      </svg>
-    </button>
-  </div>
-</div>
-
-<div class="app-layout">
-<div class="left-col">
-
-<div class="weekly-section">
-  <div class="section-title-row">
-    <span class="section-title">7-Day Outlook</span>
-    <span class="section-location" id="sectionTitle"></span>
-  </div>
-  <div class="weekly-scroll" id="weeklyScroll"></div>
-</div>
-
-<div class="config-summary-card hidden" id="configSummaryCard">
-  <div class="config-summary-top">
-    <div class="config-summary-loc" id="summaryLoc"></div>
-    <button class="config-summary-edit" id="summaryEditBtn">Edit</button>
-  </div>
-  <div class="config-summary-params" id="summaryParams"></div>
-</div>
-
-<div class="config-panel hidden" id="configPanel">
-  <div class="config-inner">
-    <button class="config-collapse-btn" id="configCollapseBtn">↑ Collapse</button>
-    <div>
-      <label class="field-label">Location</label>
-      <div class="search-row">
-        <div class="autocomplete-wrap">
-          <input class="text-input" id="addressInput" placeholder="Street, suburb, or city…" autocomplete="off">
-          <div class="autocomplete-list hidden" id="acList"></div>
-        </div>
-        <button class="btn-primary" id="searchBtn">Search</button>
-      </div>
-      <div class="places-attrib">Places © OpenStreetMap / Photon</div>
-    </div>
-    <div style="margin-bottom:14px">
-      <label class="field-label">Quick Presets</label>
-      <div style="display:flex;gap:6px;flex-wrap:wrap" id="presetContainer"></div>
-    </div>
-    <div class="param-grid">
-      <div><label class="field-label">Array (kW)<span class="hint-icon" data-hint="Total nameplate capacity of your panels, e.g. 6.6kW for 20 × 330W panels.">i</span></label><input class="num-input" id="cfgSystem" type="number" step="0.5"></div>
-      <div><label class="field-label">Inverter (kW)<span class="hint-icon" data-hint="Max AC output of your inverter. Output clips at this value on sunny peaks.">i</span></label><input class="num-input" id="cfgInverter" type="number" step="0.5"></div>
-      <div><label class="field-label">Perf. Ratio<span class="hint-icon" data-hint="Real-world efficiency factor accounting for heat, shading, and wiring losses. Typically 0.75–0.85.">i</span></label><input class="num-input" id="cfgPR" type="number" step="0.01"></div>
-      <div><label class="field-label">Tilt (°)<span class="hint-icon" data-hint="Panel angle from horizontal. 0° = flat roof, 90° = vertical wall. Typical roofs: 15–35°.">i</span></label><input class="num-input" id="cfgTilt" type="number" step="1"></div>
-      <div><label class="field-label">Azimuth (°)<span class="hint-icon" data-hint="Panel direction. Open-Meteo convention: 0° = south, 180° = north, −90° = east, 90° = west.">i</span></label><input class="num-input" id="cfgAzimuth" type="number" step="5"></div>
-      <div><label class="field-label">Forecast Days</label><input class="num-input" id="cfgDays" type="number" step="1" min="1" max="16"></div>
-    </div>
-    <div class="ev-config">
-      <label class="field-label">EV Charging Threshold (kW)<span class="hint-icon" data-hint="Minimum output needed to count as a viable EV charging hour. Set to your charger's rated draw.">i</span></label>
-      <input class="num-input" id="cfgEvThreshold" type="number" step="0.5" style="max-width:160px">
-    </div>
-    <button class="btn-primary" id="applyBtn" style="width:100%;margin-top:14px;padding:11px">Update Forecast</button>
-    <div class="config-summary" id="configSummary"></div>
-  </div>
-</div>
-
-<div class="sidebar-footer">
-  Data from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · GTI Forecast
-  <div style="margin-top:3px">Auto-refreshes every 30 min</div>
-</div>
-
-</div><!-- /left-col -->
-<div class="right-col">
-
-<div class="stats-wrap">
-  <div class="stats">
-    <div class="stat-energy">
-      <div class="stat-label">Estimated</div>
-      <div class="stat-line">
-        <span class="stat-value" id="dailyKwh">—</span>
-        <span class="stat-unit" id="dailyUnit">kWh</span>
-      </div>
-      <div class="stat-context" id="dailyContext">—</div>
-    </div>
-    <div class="stat-meter" id="statMeter">
-      <div class="meter-body" id="meterBody">
-        <div class="meter-labels">
-          <div class="meter-now-label" id="meterNowLabel">
-            <span class="stat-label">Now</span>
-            <div class="stat-line">
-              <span class="stat-value" id="nowKw">—</span>
-              <span class="stat-unit" id="nowUnit">kW</span>
-            </div>
-          </div>
-          <div class="meter-peak-label" id="meterPeakLabel">
-            <span class="stat-label" id="peakTitle">Peak</span>
-            <div class="stat-line">
-              <span class="stat-value" id="peakKwNum">—</span>
-              <span class="stat-unit" id="peakKwUnit">kW</span>
-            </div>
-          </div>
-        </div>
-        <div class="meter-track-wrap">
-          <div class="meter-track" id="meterTrack">
-            <div class="meter-fill" id="meterFill"></div>
-            <div class="meter-tick" id="meterTick"></div>
-          </div>
-          <div class="meter-under">
-            <div class="meter-peak-time" id="peakContext">—</div>
-          </div>
+<div class="app">
+  <header class="header">
+    <div class="brand-mark" aria-hidden="true"><img src="icons/icon-72.png" width="36" height="36" alt=""></div>
+    <div class="brand-copy"><h1>Solar Forecast</h1><p class="location" id="locationLabel">Your day, powered by the sun.</p></div>
+    <button class="icon-button" id="refreshBtn" aria-label="Refresh forecast" title="Refresh forecast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 18 17"/></svg></button>
+    <button class="icon-button" id="headerGear" aria-label="Configure system" title="System settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--bg)"/><circle cx="15" cy="17" r="3" fill="var(--bg)"/></svg></button>
+  </header>
+  <main class="workspace">
+    <section class="outlook" aria-labelledby="outlookTitle">
+      <div class="section-top"><h2 class="eyebrow" id="outlookTitle">7-day outlook</h2><span class="freshness" id="freshness" role="status">Set up your system</span></div>
+      <div class="weekly-scroll" id="weeklyScroll" aria-label="Choose forecast day"></div>
+    </section>
+    <section class="forecast" aria-label="Selected day forecast">
+      <div class="summary">
+        <div><div class="energy-label" id="energyLabel">Today's estimate</div><div class="energy-value"><b id="dailyKwh" style="font-weight:inherit">—</b><span>kWh</span></div><div class="energy-caption" id="dailyContext">Solar generation</div></div>
+        <div class="summary-side">
+          <div><div class="mini-label" id="remainingLabel">Still to come</div><div class="mini-value"><span id="remainingKwh">—</span> <small id="remainingUnit">kWh today</small></div></div>
+          <div><div class="mini-label" id="nowLabel">Estimated now</div><div class="mini-value"><span id="nowKw">—</span> <small id="nowUnit">kW</small></div></div>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<div class="info-strip">
-  <div class="info-weather">
-    <span class="weather-emoji" id="weatherEmoji">—</span>
-    <span class="weather-desc" id="weatherDesc">—</span>
-    <span class="weather-temps" id="weatherTemps">—</span>
-  </div>
-  <div class="info-sun">
-    <span>
-      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="3" fill="var(--sun)"/><path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13M3.3 3.3l1 1M9.7 9.7l1 1M3.3 10.7l1-1M9.7 4.3l1-1" stroke="var(--sun)" stroke-width="1.2" stroke-linecap="round"/></svg>
-      <span id="sunriseTime">—</span>
-    </span>
-    <span>
-      <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2 10h10" stroke="var(--sky)" stroke-width="1.3" stroke-linecap="round"/><path d="M3.5 10a3.5 3.5 0 0 1 7 0" stroke="var(--sun)" stroke-width="1.3" stroke-linecap="round" fill="none"/><path d="M7 3.5v1.2M3.2 5.2l.9.9M10.8 5.2l-.9.9" stroke="var(--sun)" stroke-width="1.2" stroke-linecap="round"/></svg>
-      <span id="sunsetTime">—</span>
-    </span>
-  </div>
-</div>
-
-<div class="chart-section">
-  <div class="chart-container">
-    <div class="chart-canvas-wrap">
-      <div class="spinner-overlay" id="loadingOverlay"><div class="spinner"></div></div>
-      <div class="error-msg hidden" id="errorMsg"></div>
-      <canvas id="solarChart" role="img" aria-label="Hourly PV forecast chart"></canvas>
-    </div>
-    <div class="chart-legend">
-      <span class="chart-legend-axis">kW</span>
-      <div class="chart-legend-items">
-        <span><span class="legend-dot" style="background:var(--sun)"></span> To now</span>
-        <span><span class="legend-dot" style="background:transparent;border:1.5px dashed var(--sun)"></span> Forecast</span>
-        <span><span class="legend-dot" style="background:rgba(144,164,174,0.55)"></span> Cloud %</span>
-        <span><span class="legend-dot" style="background:var(--ev);opacity:0.5"></span> EV Window</span>
-        <span><span class="legend-dot" style="background:transparent;border:1.5px dashed var(--limit)"></span> Inverter limit</span>
+      <div class="weather-row"><div class="weather-info"><span id="weatherEmoji" aria-hidden="true">☀</span><span id="weatherDesc">Forecast weather</span><span id="weatherTemps"></span></div><div class="sun-times"><span title="Sunrise">↑ <span id="sunriseTime">—</span></span><span title="Sunset">↓ <span id="sunsetTime">—</span></span></div></div>
+      <div class="error-msg hidden" id="errorMsg" role="status"></div>
+      <div class="chart-panel">
+        <div class="chart-toolbar"><h2 class="chart-title" id="chartTitle">Your solar day</h2><button class="detail-toggle" id="chartDetails" aria-pressed="true" aria-label="Hide cloud cover and inverter limit">Details <span class="toggle-track" aria-hidden="true"></span></button></div>
+        <div class="chart-canvas-wrap">
+          <canvas id="solarChart" role="img" tabindex="0" aria-label="Hourly solar generation forecast. Use left and right arrow keys to explore." aria-describedby="chartReadout"></canvas>
+          <div class="loading hidden" id="loadingOverlay"><div class="loading-content"><div class="spinner"></div>Finding your sunshine…</div></div>
+          <div class="empty-chart" id="emptyChart"><span id="emptyMessage">A little setup. A clearer solar day.</span><button class="secondary" id="emptyAction">Set up my system</button></div>
+        </div>
+        <div class="chart-readout"><span id="chartReadout" role="status">Tap or drag the chart to explore</span><span class="chart-key"><span class="key-line"></span> Estimated kW</span></div>
       </div>
-      <span class="chart-legend-axis">Cloud</span>
+      <div class="charge-card quiet" id="evCard"><div class="charge-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m13 2-8 12h6l-1 8 9-13h-7z"/></svg></div><div class="charge-copy"><div class="charge-title" id="evLabel">Find your charging window</div><div class="charge-detail" id="evDetail">Based on your solar output and charging threshold.</div></div></div>
+    </section>
+  </main>
+  <footer class="footer">Weather by <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · Forecast estimates, not live readings</footer>
+</div>
+<dialog id="configPanel" aria-labelledby="settingsTitle">
+  <div class="sheet-header"><div><h2 id="settingsTitle">Your solar setup</h2><p>A few details for a forecast that fits.</p></div><button class="icon-button" id="configClose" aria-label="Close settings">✕</button></div>
+  <div class="sheet-body" id="settingsBody">
+    <label class="field-label" for="addressInput">Location</label>
+    <div class="search-row"><div class="autocomplete-wrap"><input id="addressInput" placeholder="Street, suburb or city" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="acList" aria-expanded="false"><div class="autocomplete-list hidden" id="acList" role="listbox" aria-label="Location suggestions"></div></div><button class="secondary" id="searchBtn">Search</button></div>
+    <div class="location-actions"><span class="field-help">Places © OpenStreetMap / Photon</span><button class="secondary" id="useLocationBtn">Use my location</button></div>
+    <div class="location-selection hidden" id="selectedLocation" role="status"></div>
+    <div id="presetSection" class="hidden"><p class="field-label">Saved presets</p><div class="preset-row" id="presetContainer"></div></div>
+    <div class="field-grid">
+      <div class="field"><label class="field-label" for="cfgSystem">Panel capacity · kW</label><input id="cfgSystem" type="number" inputmode="decimal" step="any" min="0.1" max="10000" required><p class="field-help">Total size of your solar panels.</p></div>
+      <div class="field"><label class="field-label" for="cfgInverter">Inverter limit · kW</label><input id="cfgInverter" type="number" inputmode="decimal" step="any" min="0.1" max="10000" required><p class="field-help">Maximum AC power output.</p></div>
+      <div class="field"><label class="field-label" for="cfgDirection">Panel direction</label><select id="cfgDirection"><option value="180">North</option><option value="-135">Northeast</option><option value="-90">East</option><option value="-45">Southeast</option><option value="0">South</option><option value="45">Southwest</option><option value="90">West</option><option value="135">Northwest</option><option value="custom">Custom angle…</option></select></div>
+      <div class="field"><label class="field-label" for="cfgTilt">Roof tilt · degrees</label><input id="cfgTilt" type="number" inputmode="decimal" step="any" min="0" max="90" required></div>
+      <div class="field hidden" id="customDirection"><label class="field-label" for="cfgAzimuth">Azimuth · degrees</label><input id="cfgAzimuth" type="number" inputmode="decimal" step="any" min="-180" max="180" required><p class="field-help">0° south · ±180° north · −90° east.</p></div>
     </div>
-  </div>
-  <div class="ev-strip">
-    <div class="ev-card" id="evCard">
-      <div class="ev-icon">⚡</div>
-      <div>
-        <div class="ev-label" id="evLabel">Calculating…</div>
-        <div class="ev-detail" id="evDetail"></div>
+    <details class="advanced" id="advancedSettings"><summary>Advanced & charging</summary><div class="field-grid">
+      <div class="field"><label class="field-label" for="cfgPR">Performance ratio</label><input id="cfgPR" type="number" inputmode="decimal" step="any" min="0.1" max="1" required><p class="field-help">Allows for heat and system losses. Usually 0.75–0.85.</p></div>
+      <div class="field"><label class="field-label" for="cfgDays">Forecast days</label><input id="cfgDays" type="number" inputmode="numeric" step="1" min="1" max="16" required></div>
+      <div class="field"><label class="field-label" for="cfgEvThreshold">Charging threshold · kW</label><input id="cfgEvThreshold" type="number" inputmode="decimal" step="any" min="0.1" max="1000" required></div>
+      <p class="field-help">Windows show when forecast solar output meets this threshold. Household use reduces what's available to your car.</p>
+    </div></details>
+    <details class="system-guide" id="systemGuide">
+      <summary><span class="guide-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4c3-1 6 0 9 2 3-2 6-3 9-2v15c-3-1-6 0-9 2-3-2-6-3-9-2zM12 6v15"/></svg></span><span class="guide-heading">Understand your system<small>Panel sizing, formulas & calibration</small></span><span class="guide-chevron" aria-hidden="true">›</span></summary>
+      <div class="guide-content">
+        <div class="guide-tabs" aria-label="System guide topics">
+          <button type="button" id="guideSizeTab" aria-pressed="true" aria-controls="guideSize">Panel size</button>
+          <button type="button" id="guideFormulaTab" aria-pressed="false" aria-controls="guideFormula">The formula</button>
+          <button type="button" id="guideCalibrateTab" aria-pressed="false" aria-controls="guideCalibrate">Calibrate</button>
+        </div>
+        <section class="guide-panel" id="guideSize" aria-labelledby="guideSizeTitle">
+          <h3 id="guideSizeTitle">Calculate your panel size</h3>
+          <p>Find the panel count and watt rating on your installation paperwork. This is your installed capacity.</p>
+          <div class="field-grid">
+            <div class="field"><label class="field-label" for="panelCount">Number of panels</label><input id="panelCount" type="number" inputmode="numeric" min="1" max="100000" step="1" placeholder="e.g. 18"></div>
+            <div class="field"><label class="field-label" for="panelWatts">Watts per panel</label><input id="panelWatts" type="number" inputmode="decimal" min="1" max="5000" step="any" placeholder="e.g. 440"></div>
+          </div>
+          <div class="guide-result"><div><div class="result-number"><span id="panelSizeResult">—</span> <small>kW</small></div><div class="result-label">Installed panel capacity</div></div><button class="secondary" id="usePanelSize" type="button" disabled>Use this size</button></div>
+          <div class="guide-message" id="panelSizeMessage" role="status">Panels × watts per panel ÷ 1,000 = kW.</div>
+          <p class="guide-note">Different panel models? Calculate each group and add their kW values. Keep your inverter's own rating in <strong>Inverter limit</strong>.</p>
+        </section>
+        <section class="guide-panel hidden" id="guideFormula" aria-labelledby="guideFormulaTitle">
+          <h3 id="guideFormulaTitle">A little sunlight maths</h3>
+          <p>Panel size × sunlight strength × efficiency gives estimated power, up to your inverter's limit.</p>
+          <div class="formula-flow" aria-label="Your current setup's formula">
+            <div class="formula-factor"><b id="formulaCapacity">—</b><span>kW of panels</span></div><span class="formula-operator" aria-hidden="true">×</span>
+            <div class="formula-factor"><b id="formulaSun">60%</b><span>sunlight</span></div><span class="formula-operator" aria-hidden="true">×</span>
+            <div class="formula-factor"><b id="formulaEfficiency">—</b><span>efficiency</span></div>
+          </div>
+          <label class="sun-slider-label" for="exampleSun"><span>Try a different sun strength</span><strong id="exampleSunLabel">60%</strong></label>
+          <input id="exampleSun" type="range" min="0" max="100" step="5" value="60" aria-describedby="sunStrengthHelp">
+          <p id="sunStrengthHelp">100% means 1,000 W/m² reaching the panels. This comes from the sunlight forecast, not the cloud-cover percentage.</p>
+          <div class="guide-result"><div><div class="result-number"><span id="formulaOutput">—</span> <small>kW</small></div><div class="result-label">Illustrative power output</div></div></div>
+          <div class="guide-message" id="formulaMessage" role="status"></div>
+          <p class="guide-note"><strong>kW is power. kWh is energy over time.</strong><br>4 kW for 2 hours = 8 kWh. The app adds hourly estimates to make your daily forecast.</p>
+        </section>
+        <section class="guide-panel hidden" id="guideCalibrate" aria-labelledby="guideCalibrateTitle">
+          <h3 id="guideCalibrateTitle">Fine-tune your forecast</h3>
+          <p>Keep panel capacity tied to your hardware. Adjust the performance ratio when forecasts consistently differ from your inverter's generation.</p>
+          <ol class="guide-steps">
+            <li>Use at least <strong>3 completed, mostly clear days</strong> with the same system settings. Leave out days where output hit the inverter limit, shading was unusual, or the system was offline.</li>
+            <li>Record this app's whole-day kWh forecasts and your inverter's actual solar generation for those exact dates. Use generation, not grid exports.</li>
+            <li>Add each set of readings and enter the totals below. All forecasts must have used the same performance ratio.</li>
+          </ol>
+          <div class="field-grid">
+            <div class="field"><label class="field-label" for="calibrationDays">Number of days</label><input id="calibrationDays" type="number" inputmode="numeric" min="3" max="365" step="1" value="3"></div>
+            <div class="field"><label class="field-label" for="calibrationBasePR">Ratio used in forecasts</label><input id="calibrationBasePR" type="number" inputmode="decimal" min="0.1" max="1" step="any"></div>
+            <div class="field"><label class="field-label" for="calibrationForecast">Forecast total · kWh</label><input id="calibrationForecast" type="number" inputmode="decimal" min="0.01" step="any" placeholder="e.g. 90"></div>
+            <div class="field"><label class="field-label" for="calibrationActual">Actual total · kWh</label><input id="calibrationActual" type="number" inputmode="decimal" min="0.01" step="any" placeholder="e.g. 81"></div>
+          </div>
+          <div class="guide-result"><div><div class="result-number" id="calibrationResult">—</div><div class="result-label">Approximate suggested ratio</div></div><button class="secondary" id="useCalibration" type="button" disabled>Use this ratio</button></div>
+          <div class="guide-message" id="calibrationMessage" role="status">Current ratio × actual total ÷ forecast total.</div>
+          <p class="guide-note">Weather forecasts still have error. Treat this as a starting adjustment and compare more days before changing it again. Inverter clipping breaks this simple comparison.</p>
+        </section>
+        <div class="guide-notice hidden" id="guideNotice" role="status"></div>
       </div>
-    </div>
+    </details>
+    <div class="error-msg hidden" id="settingsError" role="alert"></div>
   </div>
-</div>
-
-</div><!-- /right-col -->
-</div><!-- /app-layout -->
-
-
-<div class="footer">
-  Data from <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · GTI Forecast
-  <div class="footer-mobile-hint" style="margin-top:4px">Pull down to refresh · Auto-refreshes every 30 min</div>
-</div>
-
+  <div class="sheet-footer"><button class="primary" id="applyBtn">Save & update forecast</button></div>
+</dialog>
 <script>
-const DEFAULTS = {
-  lat: 0, lon: 0, systemKw: 10, inverterKw: 8, pr: 0.80, tilt: 22.5, azimuth: 180,
-  forecastDays: 7, evThreshold: 4, locationName: '',
-  presets: [], configured: false
-};
-
-let config, allDays = [], selectedDayIdx = 0, chart = null;
-let utcOffsetSeconds = 0;
-let forecastGen = 0;
-let lastForecastLat = null, lastForecastLon = null;
+const DEFAULTS = { lat:null, lon:null, systemKw:10, inverterKw:8, pr:0.8, tilt:22.5, azimuth:180, forecastDays:7, evThreshold:4, locationName:'', presets:[], configured:false };
+const FIELD_RULES = [
+  ['cfgSystem','systemKw',0.1,10000,'Panel capacity'], ['cfgInverter','inverterKw',0.1,10000,'Inverter limit'],
+  ['cfgPR','pr',0.1,1,'Performance ratio'], ['cfgTilt','tilt',0,90,'Roof tilt'],
+  ['cfgAzimuth','azimuth',-180,180,'Azimuth'], ['cfgDays','forecastDays',1,16,'Forecast days'],
+  ['cfgEvThreshold','evThreshold',0.1,1000,'Charging threshold']
+];
 const $ = id => document.getElementById(id);
 const CACHE_TTL_MS = 6 * 3600 * 1000;
-
+let config, draft, allDays = [], selectedDayIdx = 0, chart = null;
+let utcOffsetSeconds = 0, lastUpdated = 0, usingCache = false, refreshFailed = false, refreshing = false;
+let forecastGen = 0, forecastController, lastForecastLat, lastForecastLon, detailsShown = true;
+let lastForecastSettings = '';
+let directionTouched = false;
+let acResults = [], acHighlight = -1, acTimer = null, searchGen = 0, locationGen = 0;
+function validCoords(lat, lon) { return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180; }
+function forecastSettingsKey(settings) { return JSON.stringify(['lat','lon','systemKw','inverterKw','pr','tilt','azimuth','forecastDays','evThreshold'].map(key=>settings[key])); }
+function sanitizedConfig(value) {
+  const result = { ...DEFAULTS };
+  if (!value || typeof value !== 'object') return result;
+  for (const [,key,min,max] of FIELD_RULES) {
+    const v = value[key];
+    if (Number.isFinite(v) && v >= min && v <= max && (key !== 'forecastDays' || Number.isInteger(v))) result[key] = v;
+  }
+  if (validCoords(value.lat,value.lon)) { result.lat = value.lat; result.lon = value.lon; }
+  result.locationName = typeof value.locationName === 'string' ? value.locationName : '';
+  result.configured = value.configured == null ? validCoords(result.lat,result.lon) : !!value.configured;
+  result.presets = Array.isArray(value.presets) ? value.presets.slice(0,20) : [];
+  return result;
+}
 function loadConfig() {
-  try {
-    const s = localStorage.getItem('solar-forecast-config');
-    if (!s) return null;
-    const parsed = JSON.parse(s);
-    const latOk = Number.isFinite(parsed.lat);
-    const lonOk = Number.isFinite(parsed.lon);
-    if (!latOk || !lonOk || (parsed.lat === 0 && parsed.lon === 0)) return null;
-    const merged = { ...DEFAULTS, ...parsed };
-    // Pre-1.5.0 saves have no configured flag — treat as already set up
-    if (parsed.configured == null) merged.configured = true;
-    return merged;
-  } catch(e) {}
-  return null;
+  try { return sanitizedConfig(JSON.parse(localStorage.getItem('solar-forecast-config'))); }
+  catch (e) { return { ...DEFAULTS }; }
 }
-function saveConfig() {
-  try { localStorage.setItem('solar-forecast-config', JSON.stringify(config)); } catch(e) {}
+function saveConfig() { try { localStorage.setItem('solar-forecast-config',JSON.stringify(config)); } catch (e) {} }
+function cacheCoordsMatch(c, settings = config) {
+  return c && ['lat','lon','tilt','azimuth','forecastDays'].every(key => Number.isFinite(c[key]) && Math.abs(c[key] - settings[key]) < 1e-4);
 }
-function cacheCoordsMatch(c) {
-  if (!c || !config) return false;
-  const near = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) < 1e-4;
-  return near(c.lat, config.lat) && near(c.lon, config.lon)
-    && near(c.tilt, config.tilt) && near(c.azimuth, config.azimuth)
-    && Number(c.forecastDays) === Number(config.forecastDays);
+function cacheData(data, settings, ts) {
+  try { localStorage.setItem('solar-forecast-cache',JSON.stringify({ ts, lat:settings.lat, lon:settings.lon, tilt:settings.tilt, azimuth:settings.azimuth, forecastDays:settings.forecastDays, data })); } catch (e) {}
 }
-function cacheData(data) {
-  try {
-    localStorage.setItem('solar-forecast-cache', JSON.stringify({
-      ts: Date.now(),
-      lat: config.lat, lon: config.lon,
-      tilt: config.tilt, azimuth: config.azimuth,
-      forecastDays: config.forecastDays,
-      data
-    }));
-  } catch(e) {}
-}
-function getCachedData(allowExpired = false) {
+function getCachedData(settings = config) {
   try {
     const c = JSON.parse(localStorage.getItem('solar-forecast-cache'));
-    if (!c || !c.data || !cacheCoordsMatch(c)) return null;
-    const age = Date.now() - c.ts;
-    if (age < CACHE_TTL_MS) return { data: c.data, ts: c.ts, expired: false, age };
-    if (allowExpired) return { data: c.data, ts: c.ts, expired: true, age };
-  } catch(e) {}
-  return null;
+    if (!cacheCoordsMatch(c,settings) || !Number.isFinite(c.ts) || c.ts > Date.now()) return null;
+    validateForecast(c.data);
+    return c;
+  } catch (e) { return null; }
 }
-function fmtCacheAge(ms) {
-  const min = Math.max(1, Math.round(ms / 60000));
-  if (min < 60) return min + 'm ago';
-  const hr = Math.round(min / 60);
-  return hr + 'h ago';
+function updateFreshness() {
+  const el = $('freshness');
+  el.classList.toggle('offline', usingCache || refreshFailed);
+  if (refreshing) { el.textContent = 'Updating…'; return; }
+  if (!lastUpdated) { el.textContent = config.configured ? 'Awaiting forecast' : 'Set up your system'; return; }
+  const minutes = Math.max(0,Math.floor((Date.now()-lastUpdated)/60000));
+  const age = minutes < 1 ? 'just now' : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes/60)}h ago`;
+  el.textContent = `${usingCache ? 'Offline' : refreshFailed ? 'Saved' : 'Updated'} · ${age}`;
+  el.title = `Last successful update: ${new Date(lastUpdated).toLocaleString()}`;
 }
-function showCacheBadge(entry) {
-  const el = $('offlineBadge');
-  if (!entry) { el.classList.remove('show'); return; }
-  el.textContent = (entry.expired ? 'Offline · ' : 'Cached · ') + fmtCacheAge(entry.age);
-  el.classList.add('show');
-}
-
-function defaultAzimuth(lat) { return lat >= 0 ? 0 : 180; }
-
-// Open-Meteo GTI is the preceding-hour mean (14:00 = 13:00–14:00). Summing hourly kW is the kWh integral.
-function kwAtGti(gti) { return Math.min(config.inverterKw, (config.systemKw * config.pr * gti) / 1000); }
-function parseHour(iso) {
-  const m = String(iso).match(/T(\d{2}):(\d{2})/);
-  if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / 60;
-  const d = new Date(iso);
-  return d.getHours() + d.getMinutes() / 60;
-}
-function siteNowDate() { return new Date(Date.now() + utcOffsetSeconds * 1000); }
-function siteTodayStr() {
-  const d = siteNowDate();
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
-}
-function siteNowH() {
-  const d = siteNowDate();
-  return d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
-}
-function fmtTime(h) { const hh = Math.floor(h), mm = Math.round((h-hh)*60); return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`; }
+function siteNowDate() { return new Date(Date.now()+utcOffsetSeconds*1000); }
+function siteTodayStr() { return siteNowDate().toISOString().slice(0,10); }
+function siteNowH() { const d=siteNowDate(); return d.getUTCHours()+d.getUTCMinutes()/60+d.getUTCSeconds()/3600; }
+function parseHour(iso) { const m=String(iso).match(/T(\d{2}):(\d{2})/); return m ? Number(m[1])+Number(m[2])/60 : NaN; }
+function fmtTime(h) { const m=Math.max(0,Math.round(h*60)); return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`; }
+function shiftDate(iso, amount) { const d=new Date(iso+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+amount); return d.toISOString().slice(0,10); }
 function dayName(iso) { return new Date(iso+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short'}); }
 function dayDate(iso) { return new Date(iso+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short'}); }
-function siteDateLabel(opts) {
-  const d = siteNowDate();
-  const utcNoon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12);
-  return new Intl.DateTimeFormat('en-AU', { ...opts, timeZone: 'UTC' }).format(new Date(utcNoon));
-}
+function dayLabel(iso) { const today=siteTodayStr(); return iso===today ? 'Today' : iso===shiftDate(today,1) ? 'Tomorrow' : dayName(iso); }
+function defaultAzimuth(lat) { return lat >= 0 ? 0 : 180; }
+function kwAtGti(gti) { return Math.max(0,Math.min(config.inverterKw,config.systemKw*config.pr*gti/1000)); }
+function wmoEmoji(code) { return code <= 0 ? '☀️' : code <= 2 ? '🌤️' : code === 3 ? '☁️' : code <= 48 ? '🌫️' : code <= 67 ? '🌧️' : code <= 77 ? '❄️' : code < 95 ? '🌦️' : '⛈️'; }
+function wmoLabel(code) { return code <= 0 ? 'Clear' : code <= 2 ? 'Partly cloudy' : code === 3 ? 'Overcast' : code <= 48 ? 'Foggy' : code <= 67 ? 'Rain' : code <= 77 ? 'Snow' : code < 95 ? 'Showers' : 'Thunderstorms'; }
 
-function populateFields() {
-  $('cfgSystem').value = config.systemKw;
-  $('cfgInverter').value = config.inverterKw;
-  $('cfgPR').value = config.pr;
-  $('cfgTilt').value = config.tilt;
-  $('cfgAzimuth').value = config.azimuth;
-  $('cfgDays').value = config.forecastDays;
-  $('cfgEvThreshold').value = config.evThreshold;
-  $('locationLabel').textContent = (config.locationName || 'Set location below') + ' · ' +
-    siteDateLabel({weekday:'long', day:'numeric', month:'short'});
-  const shortDate = siteDateLabel({weekday:'short', day:'numeric', month:'short'});
-  $('sectionTitle').textContent = config.locationName ? config.locationName + ' · ' + shortDate : '';
-  $('configSummary').textContent = config.locationName ?
-    `${config.systemKw}kW · ${config.inverterKw}kW inv · PR ${config.pr} · ${config.tilt}° tilt · ${config.azimuth}° az` : '';
-  const configured = !!config.configured;
-  $('headerGearWrap').classList.toggle('no-ring', configured);
-  markDefaults();
-  if (!configured) {
-    $('configSummaryCard').classList.add('hidden');
-    $('configPanel').classList.remove('hidden');
-    $('headerGear').classList.add('active');
-  } else if (window.matchMedia('(min-width: 900px)').matches) {
-    $('summaryLoc').textContent = config.locationName || '';
-    $('summaryParams').textContent = `${config.systemKw}kW · ${config.inverterKw}kW inv · PR ${config.pr} · ${config.tilt}° tilt · ${config.azimuth}° az`;
-    $('configSummaryCard').classList.remove('hidden');
-    $('configPanel').classList.add('hidden');
-    $('headerGear').classList.remove('active');
+// Hourly GTI is the mean of the PRECEDING hour. A 14:00 sample is 13:00–14:00.
+function remainingEnergy(rows, fromHour) {
+  return rows.reduce((sum,r) => sum + r.kw * Math.max(0,Math.min(1,r.hour - Math.max(fromHour,r.hour-1))),0);
+}
+function chargeWindows(rows, threshold, sunrise = 0, sunset = 24, fromHour = 0) {
+  const windows=[];
+  for (const r of rows) {
+    const start=Math.max(r.hour-1,sunrise ?? 0,fromHour), end=Math.min(r.hour,sunset ?? 24);
+    if (r.kw < threshold || end <= start) continue;
+    const last=windows[windows.length-1];
+    if (last && Math.abs(last.end-start)<1e-8) last.end=end;
+    else windows.push({start,end});
   }
-  const pc = $('presetContainer');
-  pc.innerHTML = '';
-  (config.presets||[]).forEach(p => {
-    const btn = document.createElement('button');
-    btn.className = 'btn-secondary'; btn.textContent = p.label;
-    btn.onclick = () => { Object.assign(config,p); config.locationName = p.label; config.configured = true; saveConfig(); populateFields(); fetchForecast(); };
-    pc.appendChild(btn);
-  });
+  return windows.map(w => ({...w,hours:w.end-w.start}));
 }
-
-function markDefaults() {
-  [['cfgSystem','systemKw'],['cfgInverter','inverterKw'],['cfgPR','pr'],
-   ['cfgTilt','tilt'],['cfgAzimuth','azimuth'],['cfgDays','forecastDays'],
-   ['cfgEvThreshold','evThreshold']].forEach(([id, key]) => {
-    const el = $(id);
-    const isDefault = parseFloat(el.value) === DEFAULTS[key];
-    el.classList.toggle('is-default', isDefault);
-    el.title = isDefault ? 'Default value' : '';
-  });
+function fmtDuration(hours) {
+  const minutes=Math.round(hours*60), h=Math.floor(minutes/60), m=minutes%60;
+  if (minutes<1) return 'Less than 1m';
+  return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
 }
-
-function readFields() {
-  config.systemKw = parseFloat($('cfgSystem').value) || config.systemKw;
-  config.inverterKw = parseFloat($('cfgInverter').value) || config.inverterKw;
-  config.pr = parseFloat($('cfgPR').value) || config.pr;
-  config.tilt = parseFloat($('cfgTilt').value) ?? config.tilt;
-  config.azimuth = parseFloat($('cfgAzimuth').value) ?? config.azimuth;
-  config.forecastDays = Math.max(1, Math.min(16, parseInt($('cfgDays').value)||7));
-  config.evThreshold = parseFloat($('cfgEvThreshold').value) || 4;
+function validateForecast(data) {
+  if (!data || !Array.isArray(data.hourly?.time) || !data.hourly.time.length || !Array.isArray(data.hourly.global_tilted_irradiance) || !Array.isArray(data.daily?.time) || !data.daily.time.length) throw new Error('The weather service returned incomplete data.');
+  if (data.hourly.time.length > 500 || data.daily.time.length > 16 || data.hourly.global_tilted_irradiance.length !== data.hourly.time.length) throw new Error('The weather service returned an unexpected forecast.');
+  if (!data.hourly.time.every(t=>typeof t==='string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(t)) || !data.daily.time.every(t=>typeof t==='string' && /^\d{4}-\d{2}-\d{2}$/.test(t))) throw new Error('The weather service returned invalid times.');
+  if (!data.hourly.global_tilted_irradiance.every(v=>v==null || Number.isFinite(v))) throw new Error('The weather service returned invalid output data.');
 }
-
-// ── First-run setup via geolocation ──
-async function initLocation() {
-  const saved = loadConfig();
-  if (saved) { config = saved; populateFields(); fetchForecast(); return; }
-  config = { ...DEFAULTS };
-  // Try browser geolocation
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        config.lat = Math.round(pos.coords.latitude * 100) / 100;
-        config.lon = Math.round(pos.coords.longitude * 100) / 100;
-        config.azimuth = defaultAzimuth(config.lat);
-        config.configured = false;
-        config.locationName = `${config.lat.toFixed(2)}, ${config.lon.toFixed(2)}`;
-        saveConfig(); populateFields(); fetchForecast();
-      },
-      () => { showSetup(); },
-      { enableHighAccuracy: false, timeout: 5000 }
-    );
-  } else { showSetup(); }
-}
-
-function showSetup() {
-  config.locationName = 'Set location below';
-  populateFields();
-  $('configPanel').classList.remove('hidden');
-  $('headerGear').classList.add('active');
-  $('headerGearWrap').classList.remove('no-ring');
-  $('locationLabel').textContent = 'Welcome — set your location to get started';
-  $('loadingOverlay').classList.add('hidden');
-}
-
-// ── Fetch ──
-async function fetchForecast() {
-  if (!config.lat && !config.lon) { showSetup(); return; }
-  const gen = ++forecastGen;
-  $('loadingOverlay').classList.remove('hidden');
-  $('errorMsg').classList.add('hidden');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${config.lat}&longitude=${config.lon}`
-    + `&hourly=global_tilted_irradiance,cloud_cover`
-    + `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,weather_code`
-    + `&timezone=auto&forecast_days=${config.forecastDays}`
-    + `&tilt=${config.tilt}&azimuth=${config.azimuth}`;
-  let data;
-  try {
-    const resp = await fetch(url);
-    if (gen !== forecastGen) return;
-    if (!resp.ok) throw new Error('API '+resp.status);
-    data = await resp.json();
-    cacheData(data);
-    showCacheBadge(null);
-  } catch(e) {
-    if (gen !== forecastGen) return;
-    const cached = getCachedData(false) || getCachedData(true);
-    if (cached) {
-      data = cached.data;
-      showCacheBadge(cached);
-    } else {
-      $('errorMsg').textContent = 'Failed: '+e.message;
-      $('errorMsg').classList.remove('hidden');
-      $('loadingOverlay').classList.add('hidden');
-      return;
-    }
-  }
-  if (gen !== forecastGen) return;
-  processData(data);
-  $('loadingOverlay').classList.add('hidden');
-}
-
-function wmoEmoji(code) {
-  if (code <= 0) return '☀️';
-  if (code <= 2) return '⛅';
-  if (code === 3) return '☁️';
-  if (code <= 48) return '🌫️';
-  if (code <= 57) return '🌦️';
-  if (code <= 67) return '🌧️';
-  if (code <= 77) return '❄️';
-  if (code <= 82) return '🌧️';
-  if (code <= 86) return '🌨️';
-  if (code >= 95) return '⛈️';
-  return '☁️';
-}
-
-function wmoLabel(code) {
-  if (code <= 0) return 'Clear';
-  if (code <= 2) return 'Partly cloudy';
-  if (code === 3) return 'Overcast';
-  if (code <= 48) return 'Foggy';
-  if (code <= 57) return 'Drizzle';
-  if (code <= 67) return 'Rain';
-  if (code <= 77) return 'Snow';
-  if (code <= 82) return 'Showers';
-  if (code <= 86) return 'Snow showers';
-  if (code >= 95) return 'Thunderstorm';
-  return 'Cloudy';
-}
-
 function processData(data) {
-  if (typeof data.utc_offset_seconds === 'number') utcOffsetSeconds = data.utc_offset_seconds;
-  if (config) {
-    $('locationLabel').textContent = (config.locationName || 'Set location below') + ' · ' +
-      siteDateLabel({weekday:'long', day:'numeric', month:'short'});
-    const shortDate = siteDateLabel({weekday:'short', day:'numeric', month:'short'});
-    $('sectionTitle').textContent = config.locationName ? config.locationName + ' · ' + shortDate : '';
-  }
-
-  const hours = data.hourly.time;
-  const gti = data.hourly.global_tilted_irradiance;
-  const clouds = data.hourly.cloud_cover;
-  const dailyDates = data.daily.time;
-  const sunrises = data.daily.sunrise;
-  const sunsets = data.daily.sunset;
-  const tempMax = data.daily.temperature_2m_max || [];
-  const tempMin = data.daily.temperature_2m_min || [];
-  const weatherCodes = data.daily.weather_code || [];
-
-  const dayMap = {};
-  for (let i = 0; i < hours.length; i++) {
-    const ds = hours[i].substring(0,10);
-    if (!dayMap[ds]) dayMap[ds] = [];
-    dayMap[ds].push({ time: fmtTime(parseHour(hours[i])), hour: parseHour(hours[i]), gti: gti[i]??0, kw: kwAtGti(gti[i]??0), cloud: clouds[i]??0 });
-  }
-
-  const prevDate = allDays[selectedDayIdx]?.date;
-  const locChanged = lastForecastLat !== config.lat || lastForecastLon !== config.lon;
-  lastForecastLat = config.lat;
-  lastForecastLon = config.lon;
-
-  allDays = [];
-  dailyDates.forEach((d,i) => {
-    const rows = dayMap[d] || [];
-    const totalKwh = rows.reduce((s,r)=>s+r.kw, 0);
-    let peakKw = 0, peakHour = null;
-    for (const r of rows) {
-      if (r.kw > peakKw) { peakKw = r.kw; peakHour = r.hour; }
-    }
-    const avgCloud = rows.length ? rows.reduce((s,r)=>s+r.cloud,0)/rows.length : 0;
-    const srH = sunrises[i] ? parseHour(sunrises[i]) : null;
-    const ssH = sunsets[i] ? parseHour(sunsets[i]) : null;
-
-    // EV window: longest consecutive run above threshold during daylight (sunrise–sunset)
-    let evStart=null, evEnd=null, evBest=0, curS=null, curEnd=null, curL=0;
-    for (const r of rows) {
-      const inDaylight = (srH == null || r.hour >= srH) && (ssH == null || r.hour <= ssH);
-      if (Math.round(r.kw * 10) / 10 >= config.evThreshold && inDaylight) {
-        if (curS === null) curS = r.hour;
-        curEnd = r.hour;
-        curL++;
-      } else {
-        if (curL > evBest) { evBest=curL; evStart=curS; evEnd=curEnd; }
-        curS=null; curEnd=null; curL=0;
-      }
-    }
-    if (curL > evBest) { evBest=curL; evStart=curS; evEnd=curEnd; }
-
-    allDays.push({ date:d, rows, totalKwh, peakKw, peakHour, avgCloud, sunriseH:srH, sunsetH:ssH,
-      sunriseStr: srH?fmtTime(srH):'—', sunsetStr: ssH?fmtTime(ssH):'—',
-      evStart, evEnd, evHours:evBest,
-      tMax: tempMax[i] ?? null, tMin: tempMin[i] ?? null,
-      wCode: weatherCodes[i] ?? 0 });
+  validateForecast(data);
+  utcOffsetSeconds=Number.isFinite(data.utc_offset_seconds) ? data.utc_offset_seconds : 0;
+  const byDay = new Map();
+  data.hourly.time.forEach((stamp,i)=>{
+    let date=stamp.slice(0,10), hour=parseHour(stamp);
+    if (hour===0) { date=shiftDate(date,-1); hour=24; }
+    if (!byDay.has(date)) byDay.set(date,[]);
+    byDay.get(date).push({hour,kw:kwAtGti(data.hourly.global_tilted_irradiance[i]??0),cloud:Math.max(0,Math.min(100,Number(data.hourly.cloud_cover?.[i])||0))});
   });
-
-  const todayStr = siteTodayStr();
-  const todayIdx = allDays.findIndex(d => d.date === todayStr);
-  if (locChanged) {
-    selectedDayIdx = todayIdx >= 0 ? todayIdx : 0;
-  } else {
-    const keep = allDays.findIndex(d => d.date === prevDate);
-    selectedDayIdx = keep >= 0 ? keep : (todayIdx >= 0 ? todayIdx : 0);
-  }
-  renderWeekly();
-  renderSelectedDay();
+  const previous=allDays[selectedDayIdx]?.date;
+  const moved=lastForecastLat!==config.lat || lastForecastLon!==config.lon;
+  lastForecastLat=config.lat; lastForecastLon=config.lon;
+  lastForecastSettings=forecastSettingsKey(config);
+  allDays=data.daily.time.map((date,i)=>{
+    const rows=(byDay.get(date)||[]).sort((a,b)=>a.hour-b.hour);
+    const sunrise=parseHour(data.daily.sunrise?.[i]), sunset=parseHour(data.daily.sunset?.[i]);
+    const sunriseH=Number.isFinite(sunrise)?sunrise:null, sunsetH=Number.isFinite(sunset)?sunset:null;
+    const windows=chargeWindows(rows,config.evThreshold,sunriseH,sunsetH);
+    const peak=rows.reduce((best,r)=>r.kw>best.kw?r:best,{kw:0,hour:12});
+    return {date,rows,totalKwh:remainingEnergy(rows,0),peakKw:peak.kw,peakHour:peak.hour-.5,sunriseH,sunsetH,windows,
+      tMin:Number.isFinite(data.daily.temperature_2m_min?.[i])?data.daily.temperature_2m_min[i]:null,
+      tMax:Number.isFinite(data.daily.temperature_2m_max?.[i])?data.daily.temperature_2m_max[i]:null,wCode:data.daily.weather_code?.[i]??0};
+  });
+  const target=!moved && previous ? previous : siteTodayStr();
+  selectedDayIdx=Math.max(0,allDays.findIndex(d=>d.date===target));
+  $('locationLabel').textContent=config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`;
+  $('outlookTitle').textContent=`${allDays.length}-day outlook`;
+  $('emptyChart').classList.add('hidden');
+  renderWeekly(); renderSelectedDay();
 }
-
-function sparklineSvg(rows) {
-  const pts = rows.filter(r => r.hour >= 5 && r.hour <= 21);
-  if (pts.length < 2) return '';
-  const w = 40, h = 16;
-  const max = Math.max(...pts.map(r => r.kw), 0.01);
-  const d = pts.map((r, i) => {
-    const x = (i / (pts.length - 1)) * (w - 1);
-    const y = (h - 1) - (r.kw / max) * (h - 2);
-    return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--text-3)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/></svg>`;
+function dayChargingSummary(day) {
+  const today=siteTodayStr();
+  const windows=day.date<today?[]:chargeWindows(day.rows,config.evThreshold,day.sunriseH,day.sunsetH,day.date===today?siteNowH():0);
+  const hours=windows.reduce((best,w)=>Math.max(best,w.hours),0);
+  return {hours,level:hours>=2?'good':hours>0?'short':'none',label:hours>0?`${hours<.1?'<0.1':Math.floor(hours*10)/10}h`:'—'};
 }
-
+function updateDayBadges() {
+  [...$('weeklyScroll').children].forEach((card,i)=>{
+    const day=allDays[i], charging=dayChargingSummary(day), badge=card.querySelector('.charge-badge');
+    badge.className=`charge-badge ${charging.level}`;
+    badge.querySelector('span').textContent=charging.label;
+    badge.title=charging.hours>0?`Longest ${day.date===siteTodayStr()?'remaining ':''}charging window: ${fmtDuration(charging.hours)}`:'No remaining charging window';
+    card.setAttribute('aria-label',`${dayLabel(day.date)}, ${dayDate(day.date)}, ${day.totalKwh.toFixed(1)} kilowatt hours. ${badge.title}`);
+  });
+}
+function panelCapacity(count, watts) {
+  if (!Number.isInteger(count) || count<1 || count>100000 || !Number.isFinite(watts) || watts<1 || watts>5000) return null;
+  const kw=count*watts/1000;
+  return kw>=.1 && kw<=10000?kw:null;
+}
+function forecastExample(capacity, ratio, inverter, sun) {
+  if (![capacity,ratio,inverter,sun].every(Number.isFinite) || capacity<.1 || capacity>10000 || ratio<.1 || ratio>1 || inverter<.1 || inverter>10000 || sun<0 || sun>100) return null;
+  const raw=capacity*ratio*sun/100;
+  return {output:Math.min(inverter,raw),clipped:raw>inverter};
+}
+function calibrationEstimate(ratio, actual, forecast, days) {
+  if (![ratio,actual,forecast,days].every(Number.isFinite) || ratio<.1 || ratio>1 || actual<=0 || forecast<=0 || !Number.isInteger(days) || days<3 || days>365) return null;
+  const estimate=ratio*(actual/forecast);
+  return Number.isFinite(estimate) && estimate>=.1 && estimate<=1?Number(estimate.toFixed(3)):null;
+}
 function renderWeekly() {
-  const scroll = $('weeklyScroll');
-  scroll.innerHTML = '';
-  allDays.forEach((day,i) => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'day-card'+(i===selectedDayIdx?' active':'');
-    card.setAttribute('aria-pressed', i===selectedDayIdx ? 'true' : 'false');
-    card.setAttribute('aria-label', `${dayName(day.date)} ${dayDate(day.date)}, ${day.totalKwh.toFixed(1)} kilowatt hours`);
-    const wi = wmoEmoji(day.wCode);
-    const temps = day.tMin !== null ? `${Math.round(day.tMin)}°/${Math.round(day.tMax)}°` : '';
-    const evClass = day.evHours > 2 ? 'ev-good' : day.evHours >= 1 ? 'ev-part' : 'ev-none';
-    card.innerHTML = `<div class="day-name">${dayName(day.date)}</div><div class="day-date">${dayDate(day.date)}</div>${sparklineSvg(day.rows)}<div class="kwh-badge ${evClass}"><span class="kval">${day.totalKwh.toFixed(1)}</span><span class="kunit">kWh</span></div><div class="day-cloud">${wi} ${temps}</div>`;
-    card.onclick = () => { selectedDayIdx=i; renderWeekly(); renderSelectedDay(); };
+  const scroll=$('weeklyScroll'), oldScroll=scroll.scrollLeft;
+  scroll.replaceChildren();
+  allDays.forEach((day,i)=>{
+    const card=document.createElement('button');
+    card.type='button'; card.className='day-card'+(i===selectedDayIdx?' active':'');
+    card.setAttribute('aria-pressed',String(i===selectedDayIdx));
+    // All interpolated content here is generated dates, numbers or fixed labels.
+    card.innerHTML=`<div class="day-name">${dayLabel(day.date)}</div><div class="day-date">${dayDate(day.date)}</div><div class="day-energy">${day.totalKwh.toFixed(1)}<small>kWh</small></div><div class="day-bottom"><span aria-hidden="true">${wmoEmoji(day.wCode)}</span><span class="charge-badge"><svg viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><path d="M7 0 1 9h4l-1 7 7-10H7z"/></svg><span></span></span></div>`;
+    card.onclick=()=>{
+      selectedDayIdx=i; renderWeekly(); renderSelectedDay();
+      const active=scroll.children[i];
+      if (window.matchMedia('(max-width:899px)').matches) {
+        const rect=active.getBoundingClientRect(), parent=scroll.getBoundingClientRect();
+        if (rect.left<parent.left) scroll.scrollLeft-=parent.left-rect.left;
+        else if (rect.right>parent.right) scroll.scrollLeft+=rect.right-parent.right;
+      }
+      scroll.children[i].focus({preventScroll:true});
+    };
     scroll.appendChild(card);
   });
+  scroll.scrollLeft=oldScroll;
+  updateDayBadges();
 }
-
-function renderPowerMeter(day, isToday, nowH) {
-  const limit = config.inverterKw || 1;
-
-  let nowKw = 0;
-  let hasNow = false;
-  if (isToday && day.rows.length) {
-    const c = day.rows.reduce((b,r) => Math.abs(r.hour-nowH)<Math.abs(b.hour-nowH)?r:b, day.rows[0]);
-    if (c && Math.abs(c.hour-nowH) < 0.6) {
-      nowKw = c.kw;
-      hasNow = true;
-    }
-  }
-
-  const isNight = !hasNow || nowKw <= 0.05;
-  const fillKw = isNight ? 0 : nowKw;
-  const fillPct = Math.min(100, Math.max(0, (fillKw / limit) * 100));
-
-  let peakKw = day.peakKw || 0;
-  let peakHour = day.peakHour;
-  let peakTitle = 'Peak';
-  const compactMeter = window.matchMedia('(max-width: 899px)').matches;
-  if (isToday && hasNow && nowKw > peakKw) {
-    peakKw = nowKw;
-    peakHour = nowH;
-    peakTitle = compactMeter ? 'Peak' : 'Peak so far';
-  } else if (isToday && day.peakHour != null && nowH < day.peakHour) {
-    peakTitle = compactMeter ? 'Peak' : 'Forecast peak';
-  }
-
-  const peakPct = Math.min(100, Math.max(0, (peakKw / limit) * 100));
-  const body = $('meterBody');
-  const track = $('meterTrack');
-  const fill = $('meterFill');
-  const tick = $('meterTick');
-  const nowLabel = $('meterNowLabel');
-  const peakLabel = $('meterPeakLabel');
-
-  track.classList.toggle('is-night', isNight);
-  fill.style.width = fillPct + '%';
-  tick.style.left = peakPct + '%';
-  tick.classList.toggle('hidden', peakKw <= 0);
-
-  $('nowKw').textContent = hasNow ? nowKw.toFixed(1) : '—';
-  $('nowUnit').textContent = 'kW';
-  nowLabel.classList.toggle('is-night', isNight || !hasNow);
-
-  $('peakTitle').textContent = peakTitle;
-  $('peakKwNum').textContent = peakKw > 0 ? peakKw.toFixed(1) : '—';
-  $('peakKwUnit').textContent = 'kW';
-
-  const peakTime = $('peakContext');
-  peakTime.textContent = peakHour != null ? fmtTime(peakHour) : '—';
-  peakTime.style.left = peakPct + '%';
-  peakTime.classList.toggle('hidden', peakKw <= 0 || peakHour == null);
-
-  peakLabel.classList.remove('tick-only');
-  peakLabel.style.visibility = peakKw > 0 ? 'visible' : 'hidden';
-
-  // Centre peak label + time on tick (mobile + desktop)
-  peakLabel.style.left = peakPct + '%';
-  peakLabel.style.transform = 'translateX(-50%)';
-  peakTime.style.transform = 'translateX(-50%)';
-
-  const clampTo = (el, container) => {
-    const wrap = container.getBoundingClientRect();
-    let rect = el.getBoundingClientRect();
-    let shift = 0;
-    if (rect.left < wrap.left) shift = wrap.left - rect.left + 2;
-    else if (rect.right > wrap.right) shift = wrap.right - rect.right - 2;
-    el.style.transform = shift
-      ? `translateX(calc(-50% + ${shift}px))`
-      : 'translateX(-50%)';
-    return el.getBoundingClientRect();
-  };
-
-  requestAnimationFrame(() => {
-    if (peakKw <= 0) {
-      peakLabel.style.visibility = 'hidden';
-      return;
-    }
-    const peakRect = clampTo(peakLabel, body);
-    const nowRect = nowLabel.getBoundingClientRect();
-    const overlap = !(peakRect.right < nowRect.left - 4 || peakRect.left > nowRect.right + 4);
-    peakLabel.classList.toggle('tick-only', overlap);
-    if (peakHour != null) clampTo(peakTime, peakTime.parentElement);
-  });
-}
-
 function renderSelectedDay() {
-  const day = allDays[selectedDayIdx];
-  if (!day) return;
-
-  $('dailyKwh').textContent = day.totalKwh.toFixed(1);
-  $('dailyUnit').textContent = 'kWh';
-  const weekAvg = allDays.reduce((s, d) => s + d.totalKwh, 0) / allDays.length;
-  const delta = Math.round(day.totalKwh - weekAvg);
-  const dailyCtx = $('dailyContext');
-  dailyCtx.classList.remove('up', 'down');
-  if (delta > 0) {
-    dailyCtx.textContent = `+${delta} vs avg`;
-    dailyCtx.classList.add('up');
-  } else if (delta < 0) {
-    dailyCtx.textContent = `${delta} vs avg`;
-    dailyCtx.classList.add('down');
+  const day=allDays[selectedDayIdx]; if (!day) return;
+  const today=siteTodayStr(), isToday=day.date===today, past=day.date<today, now=siteNowH();
+  $('energyLabel').textContent=isToday?"Today's estimate":`${dayLabel(day.date)}'s estimate`;
+  $('dailyKwh').textContent=day.totalKwh.toFixed(1);
+  $('dailyContext').textContent=isToday?'Whole-day generation':dayDate(day.date);
+  $('remainingLabel').textContent=isToday?'Still to come':'Forecast peak';
+  $('remainingKwh').textContent=(isToday?remainingEnergy(day.rows,now):day.peakKw).toFixed(1);
+  $('remainingUnit').textContent=isToday?'kWh today':'kW';
+  const current=day.rows.find(r=>now>=r.hour-1 && now<r.hour);
+  $('nowLabel').textContent=isToday?'Estimated now':'Peak around';
+  $('nowKw').textContent=isToday?(current?current.kw.toFixed(1):'—'):(day.peakKw>0?fmtTime(day.peakHour):'—');
+  $('nowUnit').textContent=isToday?'kW':'';
+  $('weatherEmoji').textContent=wmoEmoji(day.wCode); $('weatherDesc').textContent=wmoLabel(day.wCode);
+  $('weatherTemps').textContent=day.tMin!=null && day.tMax!=null?`${Math.round(day.tMin)}° / ${Math.round(day.tMax)}°`:'';
+  $('sunriseTime').textContent=day.sunriseH!=null?fmtTime(day.sunriseH):'—';
+  $('sunsetTime').textContent=day.sunsetH!=null?fmtTime(day.sunsetH):'—';
+  $('chartTitle').textContent=isToday?'Your solar day':`${dayLabel(day.date)} · solar output`;
+  const upcoming=past?[]:chargeWindows(day.rows,config.evThreshold,day.sunriseH,day.sunsetH,isToday?now:0);
+  const next=upcoming[0];
+  $('evCard').classList.toggle('quiet',!next);
+  if (next) {
+    const active=isToday && Math.abs(next.start-now)<1e-6;
+    $('evLabel').textContent=active?`Charge now · until ${fmtTime(next.end)}`:`Charging window · ${fmtTime(next.start)}–${fmtTime(next.end)}`;
+    $('evDetail').textContent=`${fmtDuration(next.hours)}${isToday?' remaining':''} · solar ≥ ${config.evThreshold} kW · before home use`;
   } else {
-    dailyCtx.textContent = 'avg day';
+    const finished=day.windows.length && (past || isToday);
+    $('evLabel').textContent=finished?(isToday?"Today's windows have finished":'Charging windows have finished'):'No charging window'+(isToday?' left today':'');
+    $('evDetail').textContent=finished?'Check tomorrow for your next solar opportunity.':`Forecast solar stays below ${config.evThreshold} kW${isToday?' for the rest of today':'.'}`;
   }
-
-  const today = siteTodayStr();
-  const isToday = day.date === today;
-  const nowH = siteNowH();
-  renderPowerMeter(day, isToday, nowH);
-  $('solarChart').setAttribute('aria-label',
-    `Hourly PV forecast for ${dayName(day.date)} ${dayDate(day.date)}, ${day.totalKwh.toFixed(1)} kilowatt hours estimated`);
-
-  $('sunriseTime').textContent = day.sunriseStr;
-  $('sunsetTime').textContent = day.sunsetStr;
-
-  // Weather
-  $('weatherEmoji').textContent = wmoEmoji(day.wCode);
-  $('weatherDesc').textContent = wmoLabel(day.wCode);
-  $('weatherTemps').textContent = day.tMin !== null ? `${Math.round(day.tMin)}° / ${Math.round(day.tMax)}°` : '—';
-
-  const ev = $('evCard');
-  ev.classList.remove('no-window', 'part-window');
-  if (day.evHours > 2) {
-    $('evLabel').textContent = `EV charge window: ${fmtTime(day.evStart)} – ${fmtTime(day.evEnd)}`;
-    $('evDetail').textContent = `${day.evHours}h above ${config.evThreshold}kW`;
-  } else if (day.evHours >= 1) {
-    ev.classList.add('part-window');
-    $('evLabel').textContent = `EV charge window: ${fmtTime(day.evStart)} – ${fmtTime(day.evEnd)}`;
-    $('evDetail').textContent = `${day.evHours}h above ${config.evThreshold}kW`;
-  } else {
-    ev.classList.add('no-window');
-    $('evLabel').textContent = 'No viable charge window';
-    $('evDetail').textContent = `Below ${config.evThreshold}kW threshold all day`;
-  }
-  renderChart(day, isToday, nowH, today);
+  renderChart(day,isToday,now,next);
 }
-
-function renderChart(day, isToday, nowH, todayStr) {
-  const canvas = $('solarChart');
-  const ctx = canvas.getContext('2d');
-  const isMobileChart = window.matchMedia('(max-width: 899px)').matches;
-  const rows = day.rows.filter(r => r.hour>=5 && r.hour<=21);
-  const labels = rows.map(r=>r.time);
-  const kwData = rows.map(r=>r.kw);
-  const cloudData = rows.map(r=>r.cloud);
-  const today = todayStr || siteTodayStr();
-
-  const evData = rows.map((r, i) => {
-    if (day.evStart == null || day.evEnd == null) return null;
-    if (r.hour >= day.evStart && r.hour <= day.evEnd) return r.kw;
-    // 1-hour window: duplicate the last good kW onto the next categorical slot so Chart.js can fill
-    if (day.evHours === 1 && i > 0 && rows[i-1].hour === day.evEnd) return rows[i-1].kw;
-    return null;
-  });
-
-  // Past = solid+fill · Future = dashed, no fill — share splitIdx so lines meet
-  const isPastDay = day.date < today;
-  const isFutureDay = day.date > today;
-  let splitIdx = -1;
-  if (isToday) {
-    for (let i = 0; i < rows.length; i++) {
-      if (rows[i].hour <= nowH) splitIdx = i;
+function renderChart(day,isToday,now,window) {
+  const canvas=$('solarChart');
+  if (typeof Chart==='undefined') {
+    $('emptyChart').classList.remove('hidden'); $('emptyMessage').textContent='Chart unavailable. Reconnect and reload to try again.';
+    $('emptyAction').textContent='Reload chart'; return;
+  }
+  const solarRows=day.rows.filter(r=>r.kw>0);
+  const first=Math.min(5,Math.floor(day.sunriseH??5),solarRows.length?solarRows[0].hour-1:5);
+  const last=Math.max(21,Math.ceil(day.sunsetH??21),solarRows.length?solarRows[solarRows.length-1].hour:21);
+  const rows=day.rows.filter(r=>r.hour>=first && r.hour<=last+1);
+  canvas.setAttribute('aria-label',`${dayLabel(day.date)} hourly solar forecast, ${day.totalKwh.toFixed(1)} kilowatt hours. Left and right arrows explore hourly estimates.`);
+  $('chartReadout').parentElement.classList.remove('exploring');
+  $('chartReadout').textContent=day.peakKw>0?`Peak ${day.peakKw.toFixed(1)} kW · tap chart to explore`:'Little solar generation expected';
+  if (chart) chart.destroy();
+  const ctx=canvas.getContext('2d'), grad=ctx.createLinearGradient(0,0,0,canvas.parentElement.clientHeight);
+  grad.addColorStop(0,'rgba(229,163,49,.28)'); grad.addColorStop(1,'rgba(229,163,49,.015)');
+  let fillPattern, fillPatternKey;
+  function updateSolarFill(c) {
+    const {x,y}=c.scales;
+    const key=[c.width,c.height,x.left,x.right,x.min,x.max,y.top,y.bottom].join(':');
+    if(key!==fillPatternKey) {
+      const layer=document.createElement('canvas');layer.width=c.width;layer.height=c.height;
+      const paint=layer.getContext('2d');
+      const amber=paint.createLinearGradient(0,y.top,0,y.bottom);
+      amber.addColorStop(0,'rgba(229,163,49,.28)');amber.addColorStop(1,'rgba(229,163,49,.015)');
+      paint.fillStyle=amber;paint.fillRect(0,0,layer.width,layer.height);
+      if(window) {
+        const left=x.getPixelForValue(window.start), width=x.getPixelForValue(window.end)-left;
+        // Replace the amber in this interval instead of tinting over it.
+        // The chart filler still clips this paint to the solar curve, leaving
+        // grid lines, cloud cover and the solar outline unobscured.
+        paint.clearRect(left,0,width,layer.height);
+        const green=paint.createLinearGradient(0,y.top,0,y.bottom);
+        green.addColorStop(0,'rgba(79,146,91,.26)');green.addColorStop(1,'rgba(108,166,109,.18)');
+        paint.fillStyle=green;paint.fillRect(left,0,width,layer.height);
+      }
+      fillPattern=ctx.createPattern(layer,'no-repeat');fillPatternKey=key;
     }
+    c.getDatasetMeta(0).dataset.options.backgroundColor=fillPattern;
   }
-  const pastKw = rows.map((r, i) => {
-    if (isPastDay) return r.kw;
-    if (isFutureDay) return null;
-    return splitIdx >= 0 && i <= splitIdx ? r.kw : null;
-  });
-  const futureKw = rows.map((r, i) => {
-    if (isFutureDay) return r.kw;
-    if (isPastDay) return null;
-    return splitIdx >= 0 && i >= splitIdx ? r.kw : null;
-  });
-
-  const grad = ctx.createLinearGradient(0,0,0,260);
-  grad.addColorStop(0,'rgba(232,149,14,0.22)');
-  grad.addColorStop(0.5,'rgba(232,149,14,0.06)');
-  grad.addColorStop(1,'rgba(232,149,14,0)');
-
-  const patCanvas = document.createElement('canvas');
-  patCanvas.width = 7; patCanvas.height = 7;
-  const patCtx = patCanvas.getContext('2d');
-  patCtx.fillStyle = 'rgba(52,199,89,0.07)';
-  patCtx.fillRect(0, 0, 7, 7);
-  patCtx.strokeStyle = 'rgba(52,199,89,0.42)';
-  patCtx.lineWidth = 1.5;
-  patCtx.beginPath(); patCtx.moveTo(0,7); patCtx.lineTo(7,0); patCtx.stroke();
-  const evGrad = ctx.createPattern(patCanvas, 'repeat');
-
-  const rawMax = Math.max(config.inverterKw * 1.15, ...(kwData.length ? kwData : [0]));
-  const yMax = Math.max(1, Math.ceil(rawMax));
-
-  if (chart) {
-    try {
-      chart.setActiveElements([]);
-      chart.tooltip.setActiveElements([], { x: 0, y: 0 });
-    } catch (e) {}
-    chart.destroy();
-    chart = null;
+  let selected=-1;
+  function readAt(index) {
+    selected=Math.max(0,Math.min(rows.length-1,index));
+    const r=rows[selected]; if (!r) return;
+    $('chartReadout').parentElement.classList.add('exploring');
+    $('chartReadout').textContent=`${fmtTime(r.hour-1)}–${fmtTime(r.hour)} · ${r.kw.toFixed(1)} kW${detailsShown?` · ${Math.round(r.cloud)}% cloud`:' estimated'}`;
   }
-
-  chart = new Chart(ctx, {
-    type:'line',
-    data: {
-      labels,
-      datasets: [
-        {
-          label:'Cloud', data:cloudData,
-          borderColor:'rgba(144,164,174,0.55)', backgroundColor:'rgba(144,164,174,0.08)',
-          borderWidth:1, borderDash:[4,3], fill:true, tension:0.3, pointRadius:0,
-          yAxisID:'y1', order:4
-        },
-        {
-          label:'EV Window', data:evData,
-          borderColor:'rgba(52,199,89,0.55)', borderWidth:1.5, borderDash:[4,3],
-          backgroundColor:evGrad, fill:true, tension:0.35,
-          pointRadius:0, spanGaps:false,
-          yAxisID:'y', order:3
-        },
-        {
-          label:'To now', data:pastKw,
-          borderColor:'#E8950E', borderWidth:2.5, backgroundColor:grad, fill:true, tension:0.25,
-          pointRadius:0, pointHoverRadius:5, pointHoverBackgroundColor:'#E8950E',
-          spanGaps:false, yAxisID:'y', order:1
-        },
-        {
-          label:'Forecast', data:futureKw,
-          borderColor:'#E8950E', borderWidth:2, backgroundColor:'transparent', fill:false,
-          borderDash:[6,4], tension:0.25,
-          pointRadius:0, pointHoverRadius:5, pointHoverBackgroundColor:'#E8950E',
-          spanGaps:false, yAxisID:'y', order:2
-        }
-      ]
-    },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      interaction:{mode:'index',intersect:false},
-      layout: {
-        padding: isMobileChart
-          ? { left: 0, right: 0, top: 4, bottom: 0 }
-          : { top: 4 }
-      },
-      plugins: {
-        legend:{display:false},
-        tooltip:{
-          backgroundColor:'rgba(254,252,248,0.92)', borderColor:'rgba(0,0,0,0.06)', borderWidth:1,
-          titleColor:'#1D1D1F', titleFont:{family:'Outfit',weight:'600',size:12},
-          bodyColor:'#6E6E73', bodyFont:{family:'IBM Plex Mono',size:10},
-          padding:{top:6,bottom:6,left:10,right:10}, cornerRadius:8,
-          displayColors:false,
-          position:'nearest',
-          yAlign:'top',
-          caretSize:4,
-          callbacks: {
-            title: items => items[0]?.label || '',
-            label: item => {
-              if (item.dataset.label === 'Cloud') return `☁ ${cloudData[item.dataIndex]}%`;
-              if (item.dataset.label === 'EV Window') return null;
-              if (item.raw == null) return null;
-              return `${Number(item.raw).toFixed(1)}kW · ${rows[item.dataIndex].gti.toFixed(0)}W/m² · hour avg`;
-            }
-          },
-          filter: item => item.dataset.label !== 'EV Window' && item.raw != null
-        }
-      },
-      scales: {
-        x: {
-          grid:{display:false, drawBorder:false},
-          ticks:{
-            color:'#8E8E93', font:{family:'IBM Plex Mono',size:10}, maxRotation:0, autoSkip:false,
-            callback: (val, i) => {
-              const hour = Math.floor(rows[i]?.hour ?? -1);
-              return hour >= 0 && hour % 3 === 0 ? labels[i] : '';
-            }
-          }
-        },
-        y: {
-          position:'left', beginAtZero:true, max:yMax,
-          grid:{color:'rgba(0,0,0,0.04)', drawBorder:false},
-          ticks:{
-            color:'#8E8E93', font:{family:'IBM Plex Mono',size:10},
-            maxTicksLimit: 5, padding: isMobileChart ? 2 : 4,
-            callback: v => Number.isInteger(v) ? v : null
-          },
-          title:{
-            display: !isMobileChart,
-            text:'kW', color:'#8E8E93', font:{family:'IBM Plex Mono',size:10}
-          },
-          afterFit: isMobileChart ? scale => { scale.width = Math.min(scale.width, 28); } : undefined
-        },
-        y1: {
-          position:'right', beginAtZero:true, max:100,
-          grid:{display:false},
-          ticks:{
-            color:'#8E8E93', font:{family:'IBM Plex Mono',size:9},
-            stepSize: 50, padding: isMobileChart ? 2 : 4,
-            callback: v => {
-              if (!(v === 0 || v === 50 || v === 100)) return null;
-              return isMobileChart ? String(v) : v + '%';
-            }
-          },
-          title:{
-            display: !isMobileChart,
-            text:'Cloud', color:'#8E8E93', font:{family:'IBM Plex Mono',size:9}
-          },
-          afterFit: isMobileChart ? scale => { scale.width = Math.min(scale.width, 26); } : undefined
-        }
+  chart=new Chart(ctx,{
+    type:'line',data:{datasets:[
+      {label:'Solar',data:rows.map(r=>({x:r.hour-.5,y:r.kw})),borderColor:'#ce861a',backgroundColor:grad,borderWidth:2.5,fill:true,tension:.28,pointRadius:0,pointHoverRadius:4,pointHoverBackgroundColor:'#bc6508',yAxisID:'y',
+        segment:{borderDash:ctx=>isToday && ctx.p0.parsed.x>=now || day.date>siteTodayStr()?[5,4]:undefined}},
+      {label:'Cloud',data:rows.map(r=>({x:r.hour-.5,y:r.cloud})),borderColor:'#8c9ea5',borderDash:[3,4],borderWidth:1.5,pointRadius:0,tension:.3,yAxisID:'y1',hidden:!detailsShown}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'nearest',axis:'x',intersect:false},
+      onHover:(event,elements)=>{if (elements.length) readAt(elements[0].index);},
+      onClick:(event,elements)=>{if (elements.length) readAt(elements[0].index);},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      layout:{padding:{top:8,right:4}},
+      scales:{
+        x:{type:'linear',min:Math.max(0,first),max:Math.min(24,last),grid:{display:false},border:{display:false},ticks:{stepSize:3,color:'#786957',font:{family:'Outfit',size:11},maxRotation:0,callback:v=>v%3===0?`${String(v).padStart(2,'0')}:00`:''}},
+        // A consistent capacity-based scale makes different days comparable.
+        y:{beginAtZero:true,max:config.inverterKw*1.25,border:{display:false},grid:{color:'#e9dfcf'},ticks:{maxTicksLimit:4,color:'#786957',font:{family:'Outfit',size:11},padding:6}},
+        y1:{display:detailsShown,position:'right',min:0,max:100,grid:{display:false},border:{display:false},ticks:{stepSize:50,color:'#786957',font:{size:10},callback:v=>v+'%'}}
       }
-    },
-    plugins: [
-    {
-      id:'inverterLimit',
-      afterDraw(ci) {
-        const {ctx,scales:{x,y}} = ci;
-        const yPos = y.getPixelForValue(config.inverterKw);
-        const yTop = y.top;
+    },plugins:[{
+      id:'solarGuides',beforeDatasetsDraw(c){
+        updateSolarFill(c);
+        if(!detailsShown) return;
+        const {ctx,scales:{x,y}}=c, ceiling=y.getPixelForValue(config.inverterKw);
         ctx.save();
-        if (yPos > yTop) {
-          ctx.fillStyle = 'rgba(184,114,0,0.08)';
-          ctx.fillRect(x.left, yTop, x.right - x.left, Math.max(0, yPos - yTop));
-        }
-        ctx.beginPath();
-        ctx.setLineDash([6,4]);
-        ctx.strokeStyle = 'rgba(184,114,0,0.55)';
-        ctx.lineWidth = 1.5;
-        ctx.moveTo(x.left, yPos);
-        ctx.lineTo(x.right, yPos);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(184,114,0,0.75)';
-        ctx.font = '500 9px IBM Plex Mono';
-        const limitLbl = `${config.inverterKw}kW inverter limit`;
-        ctx.fillText(limitLbl, x.right - ctx.measureText(limitLbl).width - 4, yPos - 5);
+        ctx.fillStyle='rgba(146,104,57,.10)';
+        ctx.fillRect(x.left,y.top,x.right-x.left,ceiling-y.top);
         ctx.restore();
-      }
-    },
-    {
-      id:'sunLines',
-      afterDraw(ci) {
-        const {ctx,scales:{x,y}} = ci;
-        const drawAtHour = (hourVal, col, lbl) => {
-          if (hourVal == null || rows.length < 2) return;
-          let i0 = -1;
-          for (let i = 0; i < rows.length - 1; i++) {
-            if (rows[i].hour <= hourVal && rows[i+1].hour > hourVal) { i0 = i; break; }
-          }
-          if (i0 < 0) return;
-          const span = rows[i0+1].hour - rows[i0].hour;
-          const frac = span ? (hourVal - rows[i0].hour) / span : 0;
-          const xp = x.getPixelForValue(i0) + frac * (x.getPixelForValue(i0+1) - x.getPixelForValue(i0));
-          ctx.save(); ctx.beginPath(); ctx.setLineDash([4,4]);
-          ctx.strokeStyle=col; ctx.lineWidth=1; ctx.globalAlpha=0.4;
-          ctx.moveTo(xp,y.top); ctx.lineTo(xp,y.bottom); ctx.stroke();
-          ctx.globalAlpha=0.7; ctx.fillStyle=col;
-          ctx.font='500 9px IBM Plex Mono';
-          ctx.fillText(lbl,xp+3,y.top+11); ctx.restore();
-        };
-        drawAtHour(day.sunriseH,'#8E8E93','Rise');
-        drawAtHour(day.sunsetH,'#8E8E93','Set');
-      }
-    },
-    {
-      id:'nowMarker',
-      afterDraw(ci) {
-        if (!isToday) return;
-        const {ctx, scales:{x, y}} = ci;
-        let i0 = -1;
-        for (let i = 0; i < rows.length - 1; i++) {
-          if (rows[i].hour <= nowH && rows[i+1].hour > nowH) { i0 = i; break; }
-        }
-        if (i0 < 0) return;
-        const frac = (nowH - rows[i0].hour) / (rows[i0+1].hour - rows[i0].hour);
-        const xPos = x.getPixelForValue(i0) + frac * (x.getPixelForValue(i0+1) - x.getPixelForValue(i0));
-        const kwNow = rows[i0].kw + frac * (rows[i0+1].kw - rows[i0].kw);
-        const yPos = y.getPixelForValue(kwNow);
+      },afterDatasetsDraw(c){
+        if (!window) return;
+        const {ctx,scales:{x,y}}=c, left=x.getPixelForValue(window.start), right=x.getPixelForValue(window.end);
+        const solar=c.getDatasetMeta(0), points=solar.data;
+        if(points.length<2) return;
+        // Clip to the rendered spline itself, then to the charging interval.
+        // Drawing after the datasets ensures their Bezier control points exist.
+        ctx.save();ctx.beginPath();solar.dataset.path(ctx);
+        ctx.lineTo(points[points.length-1].x,y.bottom);ctx.lineTo(points[0].x,y.bottom);ctx.closePath();ctx.clip();
+        ctx.beginPath();ctx.rect(left,y.top,right-left,y.bottom-y.top);ctx.clip();
+        ctx.strokeStyle='rgba(61,116,66,.26)';ctx.lineWidth=1;ctx.setLineDash([]);ctx.beginPath();
+        const height=y.bottom-y.top;
+        for(let xx=left-height;xx<right;xx+=7){ctx.moveTo(xx,y.bottom);ctx.lineTo(xx+height,y.top);}
+        ctx.stroke();ctx.restore();
+      },afterDraw(c){
+        const {ctx,scales:{x,y}}=c;
         ctx.save();
-        ctx.setLineDash([2, 4]);
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(232,149,14,0.55)';
-        ctx.beginPath(); ctx.moveTo(xPos, yPos); ctx.lineTo(xPos, y.bottom); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(xPos, yPos); ctx.lineTo(x.left, yPos); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.arc(xPos, yPos, 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#E8950E';
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        if (detailsShown) {
+          const yy=y.getPixelForValue(config.inverterKw);
+          ctx.strokeStyle='#a47840';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(x.left,yy);ctx.lineTo(x.right,yy);ctx.stroke();
+          ctx.fillStyle='#805b2f';ctx.font='11px Outfit';ctx.textAlign='right';ctx.fillText(`${config.inverterKw} kW inverter limit`,x.right-4,yy-7);
+        }
+        if (isToday && now>=x.min && now<=x.max) {
+          const xx=x.getPixelForValue(now);ctx.strokeStyle='#a6ada0';ctx.setLineDash([2,4]);ctx.beginPath();ctx.moveTo(xx,y.top);ctx.lineTo(xx,y.bottom);ctx.stroke();
+        }
         ctx.restore();
       }
     }]
   });
-
-  canvas.onmouseleave = () => {
-    if (!chart) return;
-    chart.setActiveElements([]);
-    chart.tooltip.setActiveElements([], { x: 0, y: 0 });
-    chart.update('none');
+  canvas.onkeydown=e=>{
+    if (e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
+    e.preventDefault(); readAt(selected<0?0:selected+(e.key==='ArrowRight'?1:-1));
+    chart.setActiveElements([{datasetIndex:0,index:selected}]);chart.update('none');
   };
 }
 
-// Geocoding with autocomplete (Photon primary, Open-Meteo fallback)
-let acTimer = null;
-let acResults = [];
-let acHighlight = -1;
-
-function normalizePhoton(feature) {
-  const p = feature.properties || {};
-  const coords = feature.geometry?.coordinates || [];
-  const name = p.name || p.street || p.city || p.locality || 'Unknown';
-  const admin1 = p.district || p.locality || p.state || p.county || p.city || '';
-  return {
-    name,
-    admin1,
-    country: p.country || '',
-    latitude: coords[1],
-    longitude: coords[0],
-    elevation: null
-  };
+function clearForecast() {
+  allDays=[];selectedDayIdx=0;lastUpdated=0;usingCache=false;renderWeekly();
+  if(chart){chart.destroy();chart=null;}
+  ['dailyKwh','remainingKwh','nowKw','sunriseTime','sunsetTime'].forEach(id=>$(id).textContent='—');
+  $('weatherDesc').textContent='Forecast weather';$('weatherTemps').textContent='';
+  $('evCard').classList.add('quiet');$('evLabel').textContent='Finding your charging window';
+  $('evDetail').textContent='Waiting for an updated forecast.';
+  $('chartReadout').textContent='Tap or drag the chart to explore';
 }
-
-function normalizeOpenMeteo(r) {
-  return {
-    name: r.name,
-    admin1: r.admin1 || '',
-    country: r.country || '',
-    latitude: r.latitude,
-    longitude: r.longitude,
-    elevation: r.elevation ?? null
-  };
-}
-
-function biasParams() {
-  if (config && (config.lat || config.lon)) {
-    return `&lat=${config.lat}&lon=${config.lon}`;
-  }
-  return '';
-}
-
-async function searchPhoton(query, limit = 5) {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${limit}${biasParams()}`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('Photon ' + r.status);
-  const d = await r.json();
-  return (d.features || []).map(normalizePhoton).filter(p => p.latitude != null && p.longitude != null);
-}
-
-async function searchOpenMeteo(query, count = 5) {
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=${count}&language=en`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('Geocode ' + r.status);
-  const d = await r.json();
-  return (d.results || []).map(normalizeOpenMeteo);
-}
-
-async function searchPlaces(query) {
+async function fetchForecast() {
+  if (!validCoords(config.lat,config.lon)) { openSettings(); return; }
+  const gen=++forecastGen, settings={...config};
+  // Keep ordinary refreshes quiet, but never present another setup's advice.
+  if(allDays.length && lastForecastSettings!==forecastSettingsKey(settings)) clearForecast();
+  forecastController?.abort(); forecastController=new AbortController();
+  const controller=forecastController, timer=setTimeout(()=>controller.abort(),20000);
+  refreshing=true; updateFreshness();
+  $('refreshBtn').disabled=true; $('refreshBtn').classList.add('busy');
+  $('loadingOverlay').classList.toggle('hidden',allDays.length>0); $('errorMsg').classList.add('hidden');
+  const params=new URLSearchParams({latitude:settings.lat,longitude:settings.lon,hourly:'global_tilted_irradiance,cloud_cover',daily:'sunrise,sunset,temperature_2m_max,temperature_2m_min,weather_code',timezone:'auto',forecast_days:settings.forecastDays,tilt:settings.tilt,azimuth:settings.azimuth});
   try {
-    const photon = await searchPhoton(query, 5);
-    if (photon.length) return photon;
-  } catch (e) { /* fall through */ }
-  return searchOpenMeteo(query, 5);
-}
-
-function showAcEmpty(msg) {
-  const list = $('acList');
-  acResults = [];
-  acHighlight = -1;
-  list.innerHTML = `<div class="ac-item ac-empty">${msg}</div>`;
-  list.classList.remove('hidden');
-}
-
-function showAcList(results) {
-  const list = $('acList');
-  acResults = results;
-  acHighlight = -1;
-  if (!results.length) { showAcEmpty('No matches'); return; }
-  list.innerHTML = '';
-  results.forEach((r, i) => {
-    const item = document.createElement('div');
-    item.className = 'ac-item';
-    item.dataset.idx = String(i);
-    const name = `${r.name}${r.admin1 ? ', ' + r.admin1 : ''}${r.country ? ', ' + r.country : ''}`;
-    const detail = `${r.latitude.toFixed(2)}°, ${r.longitude.toFixed(2)}°` + (r.elevation != null ? ` · ${Math.round(r.elevation)}m` : '');
-    item.innerHTML = `<span class="ac-name">${name}</span><span class="ac-detail">${detail}</span>`;
-    item.onclick = () => selectAcResult(r);
-    list.appendChild(item);
-  });
-  list.classList.remove('hidden');
-}
-
-function updateAcHighlight() {
-  const items = [...$('acList').querySelectorAll('.ac-item:not(.ac-empty)')];
-  items.forEach((el, i) => el.classList.toggle('active', i === acHighlight));
-  if (acHighlight >= 0 && items[acHighlight]) items[acHighlight].scrollIntoView({ block: 'nearest' });
-}
-
-function selectAcResult(loc) {
-  config.lat = loc.latitude;
-  config.lon = loc.longitude;
-  if (!config.configured) config.azimuth = defaultAzimuth(loc.latitude);
-  config.locationName = `${loc.name}${loc.admin1 ? ', ' + loc.admin1 : ''}`;
-  $('addressInput').value = '';
-  $('acList').classList.add('hidden');
-  acResults = [];
-  acHighlight = -1;
-  saveConfig(); populateFields(); fetchForecast();
-}
-
-function commitOrShowPlaces(results) {
-  if (!results.length) { alert('Location not found'); showAcEmpty('No matches'); return; }
-  if (results.length === 1) { selectAcResult(results[0]); return; }
-  showAcList(results);
-}
-
-async function acSearch(query) {
-  if (query.length < 2) { $('acList').classList.add('hidden'); return; }
-  try {
-    const results = await searchPlaces(query);
-    if ($('addressInput').value.trim().toLowerCase() !== query.toLowerCase()) return;
-    if (!results.length) showAcEmpty('No matches');
-    else showAcList(results);
+    const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,{signal:controller.signal});
+    if (!response.ok) throw new Error('Weather service unavailable');
+    const data=await response.json(); if (gen!==forecastGen) return;
+    validateForecast(data); lastUpdated=Date.now();usingCache=false;refreshFailed=false;
+    processData(data);cacheData(data,settings,lastUpdated);
   } catch (e) {
-    if ($('addressInput').value.trim().toLowerCase() === query.toLowerCase()) {
-      showAcEmpty('Search unavailable');
-    }
-  }
-}
-
-async function geocode() {
-  const addr = $('addressInput').value.trim();
-  if (!addr) return;
-  // Never auto-pick a stale suggestion — only commit a highlighted item or fresh search
-  if (acResults.length && acHighlight >= 0 && acHighlight < acResults.length) {
-    selectAcResult(acResults[acHighlight]);
-    return;
-  }
-  try {
-    const results = await searchPlaces(addr);
-    if ($('addressInput').value.trim().toLowerCase() !== addr.toLowerCase()) return;
-    commitOrShowPlaces(results);
-  } catch (e) {
-    alert('Geocoding failed');
-  }
-}
-
-// Events
-$('addressInput').addEventListener('input', e => {
-  clearTimeout(acTimer);
-  acResults = [];
-  acHighlight = -1;
-  const q = e.target.value.trim();
-  if (q.length < 2) { $('acList').classList.add('hidden'); return; }
-  acTimer = setTimeout(() => acSearch(q), 250);
-});
-$('addressInput').addEventListener('keydown', e => {
-  const listOpen = !$('acList').classList.contains('hidden');
-  const items = acResults.length;
-  if (e.key === 'ArrowDown' && listOpen && items) {
-    e.preventDefault();
-    acHighlight = (acHighlight + 1) % items;
-    updateAcHighlight();
-    return;
-  }
-  if (e.key === 'ArrowUp' && listOpen && items) {
-    e.preventDefault();
-    acHighlight = acHighlight <= 0 ? items - 1 : acHighlight - 1;
-    updateAcHighlight();
-    return;
-  }
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    if (listOpen && acHighlight >= 0 && acResults[acHighlight]) {
-      selectAcResult(acResults[acHighlight]);
+    if (gen!==forecastGen) return;
+    const cached=getCachedData(settings);
+    if (cached) {
+      usingCache=true;refreshFailed=false;lastUpdated=cached.ts;processData(cached.data);
+      if (Date.now()-cached.ts>CACHE_TTL_MS) { $('errorMsg').textContent='Showing an older forecast. Refresh when you are back online.'; $('errorMsg').classList.remove('hidden'); }
     } else {
-      geocode();
+      refreshFailed=true;
+      if (lastForecastSettings!==forecastSettingsKey(settings)) clearForecast();
+      $('errorMsg').textContent='Could not update the forecast. Check your connection and tap refresh.'; $('errorMsg').classList.remove('hidden');
+      if (!allDays.length) { $('emptyChart').classList.remove('hidden');$('emptyMessage').textContent='Your forecast will appear here.';$('emptyAction').textContent='Try again'; }
     }
-    return;
+  } finally {
+    clearTimeout(timer);
+    if (gen===forecastGen) { refreshing=false;$('refreshBtn').disabled=false;$('refreshBtn').classList.remove('busy');$('loadingOverlay').classList.add('hidden');updateFreshness(); }
   }
-  if (e.key === 'Escape') { $('acList').classList.add('hidden'); acHighlight = -1; }
-});
-// Close dropdown when clicking outside
-document.addEventListener('click', e => {
-  if (!e.target.closest('.autocomplete-wrap')) $('acList').classList.add('hidden');
-});
-
-$('headerGear').addEventListener('click', () => {
-  const opening = $('configPanel').classList.contains('hidden');
-  if (opening) {
-    $('configPanel').classList.remove('hidden');
-    $('configSummaryCard').classList.add('hidden');
-    $('headerGear').classList.add('active');
-  } else {
-    $('configPanel').classList.add('hidden');
-    $('headerGear').classList.remove('active');
-    if (window.matchMedia('(min-width: 900px)').matches && config && config.configured) {
-      $('configSummaryCard').classList.remove('hidden');
-    }
-  }
-});
-// Desktop: summary card → expand config panel
-$('configSummaryCard').addEventListener('click', () => {
-  $('configSummaryCard').classList.add('hidden');
-  $('configPanel').classList.remove('hidden');
-  $('headerGear').classList.add('active');
-});
-// Desktop: collapse button → back to summary card
-$('configCollapseBtn').addEventListener('click', () => {
-  $('configPanel').classList.add('hidden');
-  $('headerGear').classList.remove('active');
-  if (config && config.configured) $('configSummaryCard').classList.remove('hidden');
-});
-$('searchBtn').addEventListener('click', geocode);
-$('applyBtn').addEventListener('click',()=>{ readFields(); config.configured = true; saveConfig(); populateFields(); fetchForecast(); });
-
-// Field hints — tap i to toggle inline explanation
-document.querySelectorAll('.hint-icon').forEach(icon => {
-  icon.title = icon.dataset.hint;
-  icon.addEventListener('click', e => {
-    e.stopPropagation();
-    const wrap = icon.closest('div');
-    let hint = wrap.querySelector('.hint-text');
-    if (!hint) {
-      hint = document.createElement('div');
-      hint.className = 'hint-text';
-      hint.textContent = icon.dataset.hint;
-      wrap.insertBefore(hint, wrap.querySelector('input'));
-    }
-    hint.classList.toggle('hint-visible');
-  });
-});
-
-// Pull-to-refresh
-let ts=0;
-document.addEventListener('touchstart',e=>{if(window.scrollY===0)ts=e.touches[0].clientY;},{passive:true});
-document.addEventListener('touchend',e=>{if(ts&&e.changedTouches[0].clientY-ts>100)fetchForecast();ts=0;},{passive:true});
-
-// Service worker
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
-  });
-  let swRefreshing = false;
-  let hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) { hadController = true; return; }
-    if (swRefreshing) return;
-    swRefreshing = true;
-    location.reload();
-  });
 }
 
-// Init
-initLocation();
-setInterval(fetchForecast, 30*60*1000);
+function guideNumber(id) { return $(id).value.trim()===''?NaN:Number($(id).value); }
+function guideFormat(value) { return Number(value.toFixed(3)).toLocaleString('en',{maximumFractionDigits:3}); }
+function updateSizeGuide() {
+  const result=panelCapacity(guideNumber('panelCount'),guideNumber('panelWatts'));
+  $('panelSizeResult').textContent=result===null?'—':guideFormat(result);
+  $('usePanelSize').disabled=result===null;
+  $('panelSizeMessage').textContent=result!==null?`${$('panelCount').value} × ${$('panelWatts').value} W ÷ 1,000 = ${guideFormat(result)} kW.`:
+    (!$('panelCount').value || !$('panelWatts').value?'Panels × watts per panel ÷ 1,000 = kW.':'Enter a whole panel count and valid wattage. Total capacity must be 0.1–10,000 kW.');
+  return result;
+}
+function updateFormulaGuide() {
+  const capacity=guideNumber('cfgSystem'),ratio=guideNumber('cfgPR'),inverter=guideNumber('cfgInverter'),sun=guideNumber('exampleSun');
+  const result=forecastExample(capacity,ratio,inverter,sun);
+  $('formulaCapacity').textContent=Number.isFinite(capacity)?`${guideFormat(capacity)} kW`:'—';
+  $('formulaEfficiency').textContent=Number.isFinite(ratio)?`${guideFormat(ratio*100)}%`:'—';
+  $('formulaSun').textContent=$('exampleSunLabel').textContent=`${sun}%`;
+  $('formulaOutput').textContent=result===null?'—':guideFormat(result.output);
+  $('formulaMessage').textContent=result===null?'Enter valid panel capacity, inverter limit and performance ratio in your setup.':
+    result.clipped?`Limited by your ${guideFormat(inverter)} kW inverter. Extra panel output is clipped.`:
+    `Estimated output at this sun strength, within your ${guideFormat(inverter)} kW inverter limit.`;
+}
+function updateCalibrationGuide() {
+  const ratio=guideNumber('calibrationBasePR'),actual=guideNumber('calibrationActual'),forecast=guideNumber('calibrationForecast'),days=guideNumber('calibrationDays');
+  const result=calibrationEstimate(ratio,actual,forecast,days);
+  $('calibrationResult').textContent=result===null?'—':guideFormat(result);
+  $('useCalibration').disabled=result===null;
+  let message='Original ratio × actual total ÷ forecast total.';
+  if (!Number.isInteger(days) || days<3 || days>365) message='Use 3–365 completed days with matching forecast and generation totals.';
+  else if (!Number.isFinite(ratio) || ratio<.1 || ratio>1) message='Enter the ratio used for those forecasts, between 0.1 and 1.';
+  else if ($('calibrationActual').value && $('calibrationForecast').value) {
+    if (actual<=0 || forecast<=0 || !Number.isFinite(actual) || !Number.isFinite(forecast)) message='Both energy totals must be greater than zero.';
+    else if (result===null) message='This suggests a ratio outside 0.1–1. Check the dates, totals and original settings before adjusting.';
+    else message=`${guideFormat(ratio)} × ${guideFormat(actual)} ÷ ${guideFormat(forecast)} ≈ ${guideFormat(result)}. A starting point to check against more days.`;
+  }
+  $('calibrationMessage').textContent=message;
+  return result;
+}
+function selectGuide(panel) {
+  for (const name of ['Size','Formula','Calibrate']) {
+    $('guide'+name).classList.toggle('hidden',name!==panel);
+    $('guide'+name+'Tab').setAttribute('aria-pressed',String(name===panel));
+  }
+}
+function resetGuide() {
+  $('systemGuide').open=false;selectGuide('Size');
+  for (const id of ['panelCount','panelWatts','calibrationActual','calibrationForecast']) $(id).value='';
+  $('calibrationBasePR').value=$('cfgPR').value;$('calibrationDays').value='3';$('exampleSun').value='60';
+  $('guideNotice').classList.add('hidden');updateSizeGuide();updateFormulaGuide();updateCalibrationGuide();
+}
+function applyGuideValue(id,value,message) {
+  if(value===null)return;
+  $(id).value=value;$(id).removeAttribute('aria-invalid');updateFormulaGuide();
+  $('guideNotice').textContent=message+' Save below to apply.';$('guideNotice').classList.remove('hidden');
+}
+function populateFields() {
+  for (const [id,key] of FIELD_RULES) { $(id).value=draft[key]; $(id).removeAttribute('aria-invalid'); }
+  const angle=String(draft.azimuth===-180?180:draft.azimuth);
+  $('cfgDirection').value=[...$('cfgDirection').options].some(o=>o.value===angle)?angle:'custom';
+  $('customDirection').classList.toggle('hidden',$('cfgDirection').value!=='custom');
+  $('selectedLocation').textContent=draft.locationName || (validCoords(draft.lat,draft.lon)?`${draft.lat.toFixed(2)}°, ${draft.lon.toFixed(2)}°`:'');
+  $('selectedLocation').classList.toggle('hidden',!validCoords(draft.lat,draft.lon));
+  const presets=draft.presets||[]; $('presetSection').classList.toggle('hidden',!presets.length);
+  $('presetContainer').replaceChildren();
+  presets.forEach(p=>{ const btn=document.createElement('button');btn.className='secondary';btn.textContent=p.label||'Saved system';btn.onclick=()=>{draft=sanitizedConfig({...draft,...p,locationName:p.label||draft.locationName});populateFields();};$('presetContainer').appendChild(btn); });
+  updateFormulaGuide();
+}
+function openSettings() {
+  if ($('configPanel').open) return;
+  draft={...config}; directionTouched=false; populateFields();$('settingsError').classList.add('hidden');$('addressInput').value='';hideAcList();
+  resetGuide();$('configPanel').showModal();$('settingsBody').scrollTop=0;
+}
+function settingsError(message, input) {
+  $('settingsError').textContent=message;$('settingsError').classList.remove('hidden');
+  if (input) { input.closest('details')?.setAttribute('open','');input.setAttribute('aria-invalid','true');input.focus(); }
+}
+function readFields() {
+  const next={...draft};
+  for (const [id,key,min,max,label] of FIELD_RULES) {
+    const input=$(id), value=key==='azimuth' && $('cfgDirection').value!=='custom'?Number($('cfgDirection').value):Number(input.value);
+    const empty=key==='azimuth' && $('cfgDirection').value!=='custom'?false:input.value.trim()==='';
+    if (empty || !Number.isFinite(value) || value<min || value>max || key==='forecastDays' && !Number.isInteger(value)) { settingsError(`${label}: enter ${key==='forecastDays'?'a whole number':'a number'} from ${min} to ${max}.`,input); return null; }
+    input.removeAttribute('aria-invalid');next[key]=value;
+  }
+  if (!validCoords(next.lat,next.lon)) { settingsError('Choose a location from search, or use your current location.',$('addressInput')); return null; }
+  return next;
+}
+function closeSettings() { $('configPanel').close(); }
+function hideAcList() { $('acList').classList.add('hidden');$('addressInput').setAttribute('aria-expanded','false');$('addressInput').removeAttribute('aria-activedescendant');acResults=[];acHighlight=-1; }
+function normalizePhoton(feature) {
+  const p=feature?.properties||{}, coords=feature?.geometry?.coordinates||[];
+  return {name:p.name||p.street||p.city||p.locality||'Unknown',admin1:p.district||p.locality||p.state||p.county||p.city||'',country:p.country||'',latitude:coords[1],longitude:coords[0],elevation:null};
+}
+function normalizeOpenMeteo(r) { return {name:r.name,admin1:r.admin1||'',country:r.country||'',latitude:r.latitude,longitude:r.longitude,elevation:r.elevation??null}; }
+async function geocodeJSON(url) {
+  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
+  try { const r=await fetch(url,{signal:controller.signal});if(!r.ok)throw new Error('Search unavailable');return await r.json(); }
+  finally { clearTimeout(timeout); }
+}
+async function searchPlaces(query) {
+  const bias=validCoords(draft.lat,draft.lon)?`&lat=${draft.lat}&lon=${draft.lon}`:'';
+  try {
+    const data=await geocodeJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5${bias}`);
+    const results=(data.features||[]).map(normalizePhoton).filter(p=>validCoords(p.latitude,p.longitude));if(results.length)return results;
+  } catch(e) {}
+  const data=await geocodeJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en`);
+  return (data.results||[]).map(normalizeOpenMeteo).filter(p=>validCoords(p.latitude,p.longitude));
+}
+function showAcEmpty(msg) {
+  const list=$('acList');acResults=[];acHighlight=-1;
+  const item=document.createElement('div');item.className='ac-item ac-empty';item.textContent=msg;
+  list.replaceChildren(item);list.classList.remove('hidden');
+  $('addressInput').setAttribute('aria-expanded','true');
+}
+function showAcList(results) {
+  const list=$('acList');acResults=results;acHighlight=-1;
+  if (!results.length) {showAcEmpty('No matches. Try a nearby suburb.');return;}
+  list.innerHTML='';
+  results.forEach((r,i)=>{
+    const item=document.createElement('div');item.className='ac-item';item.dataset.idx=String(i);item.id=`place-${i}`;item.setAttribute('role','option');item.setAttribute('aria-selected','false');
+    const name=`${r.name}${r.admin1?', '+r.admin1:''}${r.country?', '+r.country:''}`;
+    const detail=`${r.latitude.toFixed(2)}°, ${r.longitude.toFixed(2)}°`+(r.elevation!=null?` · ${Math.round(r.elevation)}m`:'');
+    // Geocoder labels are untrusted data, never markup.
+    const nameSpan=document.createElement('span');nameSpan.className='ac-name';nameSpan.textContent=name;
+    const detailSpan=document.createElement('span');detailSpan.className='ac-detail';detailSpan.textContent=detail;
+    item.append(nameSpan,detailSpan);item.onclick=()=>selectAcResult(r);list.appendChild(item);
+  });
+  list.classList.remove('hidden');$('addressInput').setAttribute('aria-expanded','true');
+}
+function updateAcHighlight() {
+  const items=[...$('acList').querySelectorAll('.ac-item:not(.ac-empty)')];
+  items.forEach((item,i)=>{item.classList.toggle('active',i===acHighlight);item.setAttribute('aria-selected',String(i===acHighlight));});
+  if(acHighlight>=0 && items[acHighlight]) {items[acHighlight].scrollIntoView({block:'nearest'});$('addressInput').setAttribute('aria-activedescendant',items[acHighlight].id);}
+}
+function selectAcResult(loc) {
+  if (!validCoords(loc.latitude,loc.longitude)) return;
+  // Preserve unsaved field edits when only the location changes.
+  draft.lat=loc.latitude;draft.lon=loc.longitude;draft.locationName=`${loc.name}${loc.admin1?', '+loc.admin1:''}`;
+  if (!config.configured && !directionTouched) {
+    draft.azimuth=defaultAzimuth(loc.latitude);$('cfgDirection').value=String(draft.azimuth);$('cfgAzimuth').value=draft.azimuth;
+  }
+  $('selectedLocation').textContent=draft.locationName;$('selectedLocation').classList.remove('hidden');
+  $('addressInput').value='';$('addressInput').removeAttribute('aria-invalid');hideAcList();++searchGen;
+}
+async function acSearch(query) {
+  const gen=++searchGen;
+  if(query.length<2){hideAcList();return;}
+  try {const results=await searchPlaces(query);if(gen!==searchGen || !$('configPanel').open || $('addressInput').value.trim()!==query)return;showAcList(results);}
+  catch(e){if(gen===searchGen && $('configPanel').open)showAcEmpty('Search unavailable. Try again shortly.');}
+}
+async function geocode() {
+  if(acHighlight>=0 && acResults[acHighlight]){selectAcResult(acResults[acHighlight]);return;}
+  const query=$('addressInput').value.trim();if(!query)return;
+  clearTimeout(acTimer);showAcEmpty('Searching…');await acSearch(query);
+}
+$('addressInput').addEventListener('input',e=>{clearTimeout(acTimer);++searchGen;hideAcList();const q=e.target.value.trim();if(q.length>=2)acTimer=setTimeout(()=>acSearch(q),250);});
+$('addressInput').addEventListener('keydown',e=>{
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&acResults.length){e.preventDefault();acHighlight=(acHighlight+(e.key==='ArrowDown'?1:acResults.length-1)+acResults.length)%acResults.length;updateAcHighlight();}
+  else if(e.key==='Enter'){e.preventDefault();geocode();}
+  else if(e.key==='Escape'&&!$('acList').classList.contains('hidden')){e.preventDefault();e.stopPropagation();hideAcList();}
+});
+for (const name of ['Size','Formula','Calibrate']) $('guide'+name+'Tab').onclick=()=>{selectGuide(name);$('systemGuide').scrollIntoView({block:'start'});};
+for (const id of ['panelCount','panelWatts']) $(id).addEventListener('input',()=>{$('guideNotice').classList.add('hidden');updateSizeGuide();});
+for (const id of ['calibrationBasePR','calibrationDays','calibrationActual','calibrationForecast']) $(id).addEventListener('input',()=>{$('guideNotice').classList.add('hidden');updateCalibrationGuide();});
+for (const id of ['cfgSystem','cfgPR','cfgInverter','exampleSun']) $(id).addEventListener('input',updateFormulaGuide);
+$('usePanelSize').onclick=()=>{const value=updateSizeGuide();applyGuideValue('cfgSystem',value,`${value===null?'':guideFormat(value)} kW added to your setup.`);};
+$('useCalibration').onclick=()=>{const value=updateCalibrationGuide();applyGuideValue('cfgPR',value,`Performance ratio ${value} added to your setup.`);};
+$('systemGuide').addEventListener('toggle',()=>{if($('systemGuide').open)$('systemGuide').scrollIntoView({block:'start'});});
+$('searchBtn').onclick=geocode;
+$('useLocationBtn').onclick=()=>{
+  if(!navigator.geolocation){settingsError('Location is unavailable. Search for your suburb instead.');return;}
+  const gen=++locationGen;$('useLocationBtn').disabled=true;
+  navigator.geolocation.getCurrentPosition(pos=>{
+    if(gen!==locationGen || !$('configPanel').open)return;
+    $('useLocationBtn').disabled=false;
+    const lat=Math.round(pos.coords.latitude*100)/100,lon=Math.round(pos.coords.longitude*100)/100;
+    if(!config.configured && !directionTouched){$('cfgDirection').value=String(defaultAzimuth(lat));$('cfgAzimuth').value=defaultAzimuth(lat);}
+    selectAcResult({name:`${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,latitude:lat,longitude:lon});
+  },()=>{if(gen!==locationGen)return;$('useLocationBtn').disabled=false;settingsError('Location access was unavailable. Search for your suburb instead.');},{enableHighAccuracy:false,timeout:8000});
+};
+$('cfgDirection').onchange=()=>{directionTouched=true;$('customDirection').classList.toggle('hidden',$('cfgDirection').value!=='custom');if($('cfgDirection').value!=='custom')$('cfgAzimuth').value=$('cfgDirection').value;};
+$('headerGear').onclick=openSettings;$('configClose').onclick=closeSettings;
+$('configPanel').addEventListener('click',e=>{if(e.target===$('configPanel')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeSettings();}});
+$('configPanel').addEventListener('close',()=>{++searchGen;++locationGen;clearTimeout(acTimer);$('useLocationBtn').disabled=false;hideAcList();$('headerGear').focus({preventScroll:true});});
+$('applyBtn').onclick=()=>{const next=readFields();if(!next)return;config={...next,configured:true};saveConfig();closeSettings();fetchForecast();};
+$('refreshBtn').onclick=()=>fetchForecast();
+$('emptyAction').onclick=()=>{if(!config.configured)openSettings();else if(typeof Chart==='undefined')location.reload();else fetchForecast();};
+$('chartDetails').onclick=()=>{detailsShown=!detailsShown;$('chartDetails').setAttribute('aria-pressed',String(detailsShown));$('chartDetails').setAttribute('aria-label',`${detailsShown?'Hide':'Show'} cloud cover and inverter limit`);renderSelectedDay();};
+let pullStart=null;
+document.addEventListener('touchstart',e=>{pullStart=window.scrollY===0 && !$('configPanel').open && !e.target.closest('canvas,button,input,select,.weekly-scroll')?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;},{passive:true});
+document.addEventListener('touchend',e=>{if(pullStart&&!refreshing){const touch=e.changedTouches[0];if(touch.clientY-pullStart.y>100 && Math.abs(touch.clientX-pullStart.x)<50)fetchForecast();}pullStart=null;},{passive:true});
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{}));
+  let controlled=!!navigator.serviceWorker.controller,reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!controlled){controlled=true;return;}if(!reloaded){reloaded=true;location.reload();}});
+}
+config=loadConfig();
+if(config.configured && validCoords(config.lat,config.lon)){
+  const cached=getCachedData();if(cached){lastUpdated=cached.ts;usingCache=true;processData(cached.data);}fetchForecast();
+}else openSettings();
+setInterval(()=>{updateFreshness();if(allDays.length&&!document.hidden){updateDayBadges();renderSelectedDay();}},60000);
+setInterval(()=>{if(config.configured&&!refreshing)fetchForecast();},30*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && config.configured && !refreshing && Date.now()-lastUpdated>15*60000)fetchForecast();});
 </script>
 </body>
 </html>
