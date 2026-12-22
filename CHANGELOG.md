@@ -4,6 +4,30 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [2.0.0] — 2026-12-22
+
+### Added
+- A plan for the things you run: appliances with their kW, hours and allowed times, and a car charger that takes what's left. Each shows its times and how much solar covers it, drawn as bars under the chart.
+- A likely range from three weather models (best match, ECMWF and GFS) in one request, on the headline, the chart and the week.
+- Background use, export limit, grid price and feed-in settings, with a lost-to-the-cap note and a savings line.
+- A week list with best days to charge the car and cloudy days.
+- Evening mode: after sunset the app opens on tomorrow. A daily log of your inverter's total suggests a tuned performance ratio after three days.
+- Dark mode, following the system setting.
+- Starting settings from a same-origin JSON file named in `<meta name="pv-preset">`, for hosting the app elsewhere; `data-sw="off"` leaves out the service worker.
+
+### Changed
+- Redesigned the dashboard around a headline that says when to run big loads, with spare power now. The chart is now SVG drawn by the app, so Chart.js is gone.
+- Split the page into `index.html`, `app.js` and `app.css`, and added a strict Content-Security-Policy: scripts and styles only from the app, network only to Open-Meteo and Photon, no inline code.
+- System fonts replace Google Fonts, so the page loads nothing from other sites. Requests to the weather and search services send no cookies or referrer.
+- Locations are kept to two decimals (about 1 km), from search as well as GPS, and older saved locations are rounded. Place search now looks for suburbs and towns.
+- Neutral first-run defaults (6.6 kW panels, 5 kW inverter). The charging threshold setting is replaced by the car charger load.
+- Service worker cache v11: caches only the app's own files; the page, script and styles are network-first.
+
+### Tests
+- New unit tests for the plan, multi-model parsing, settings, the log and the preset loader; static checks for the security policy and HTML sinks; browser checks on phone, dark mode and desktop that fail on console errors, policy violations or requests to other sites. A GitHub Actions workflow runs them all, and Dependabot keeps its pinned actions current.
+
+---
+
 ## [1.7.0] — 2026-09-16
 
 ### Added

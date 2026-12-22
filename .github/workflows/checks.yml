@@ -1,0 +1,43 @@
+# Runs the unit, security and browser checks on every pull request and push to main.
+# No secrets, nothing is deployed, and the token can only read. GitHub Pages publishes main.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Unit and security checks
+        run: node --test tests/*.test.cjs
+
+      # The runner's own Chrome opens the page, so no browser is downloaded. Playwright is
+      # pinned and installed without running any package scripts.
+      - name: Browser checks
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.63.0
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/mobile.browser.cjs

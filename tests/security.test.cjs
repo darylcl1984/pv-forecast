@@ -4,10 +4,11 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+const app = readFileSync(join(__dirname, '../app.js'), 'utf8');
+const css = readFileSync(join(__dirname, '../app.css'), 'utf8');
 const workerSource = readFileSync(join(__dirname, '../sw.js'), 'utf8');
 const scope = 'https://example.test/pv-forecast/';
-const cacheName = `solar-forecast:${scope}:v10`;
-const chartUrl = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+const cacheName = `solar-forecast:${scope}:v11`;
 
 // Reject markup sinks in the real autocomplete renderer. Only DOM-created
 // elements and text assignments may handle attacker-controlled place labels.
@@ -27,15 +28,15 @@ for (const payload of ['<img src=x onerror="globalThis.pwned=1">', '</span><svg 
   test(`place labels remain text: ${payload}`, () => {
     const list = new Element('div');
     const context = vm.createContext({ document: { createElement: tag => new Element(tag) }, $: () => list });
-    const start = html.indexOf('function showAcEmpty(');
-    const end = html.indexOf('function updateAcHighlight(', start);
-    vm.runInContext(`let acResults, acHighlight; ${html.slice(start, end)}`, context);
+    const start = app.indexOf('function showAcEmpty(');
+    const end = app.indexOf('function updateAcHighlight(', start);
+    vm.runInContext(`let acResults, acHighlight; ${app.slice(start, end)}`, context);
     context.results = [{ name: payload, admin1: payload, country: payload, latitude: -33.86, longitude: 151.2, elevation: 12 }];
     vm.runInContext('showAcList(results)', context);
     assert.equal(list.children.length, 1);
     assert.equal(list.children[0].children[0].tag, 'span');
     assert.equal(list.children[0].children[0].textContent, `${payload}, ${payload}, ${payload}`);
-    assert.equal(list.children[0].children[1].textContent, '-33.86°, 151.20° · 12m');
+    assert.equal(list.children[0].children[1].textContent, '-33.86°, 151.20°');
     context.payload = payload;
     vm.runInContext('showAcEmpty(payload)', context);
     assert.equal(list.children[0].textContent, payload);
@@ -137,6 +138,12 @@ test('offline navigation cannot read an unrelated cache', async () => {
   assert.equal((await w.fetch(scope)).type, 'error');
 });
 
+test('the script and styles are network-first, so updates arrive together', async () => {
+  const w = worker();
+  await w.lifecycle('install');
+  assert.equal(await (await w.fetch(`${scope}app.js`)).text(), 'network');
+});
+
 test('static assets are cache-first', async () => {
   const w = worker();
   await w.lifecycle('install');
@@ -157,17 +164,64 @@ test('redirected documents are not persisted', async () => {
   assert.equal(await cache.match(scope), undefined);
 });
 
-test('chart integrity matches the HTML and is used during install and runtime', async () => {
-  const tag = html.match(/<script src="https:\/\/cdnjs[^>]+>/)[0];
-  const integrity = tag.match(/integrity="([^"]+)"/)[1];
-  assert.match(tag, /crossorigin="anonymous"/);
+test('the page loads only its own files and allows no inline code', () => {
+  const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /style-src 'self';/);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
+  assert.match(csp, /base-uri 'none'/);
+  assert.match(csp, /form-action 'none'/);
+  const connect = csp.match(/connect-src ([^;]+)/)[1].split(' ');
+  assert.deepEqual(connect.sort(), ["'self'", 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://photon.komoot.io'].sort());
+  assert.match(html, /<meta name="referrer" content="no-referrer">/);
+  assert.doesNotMatch(html, /<script(?![^>]*\ssrc="app\.js")[^>]*>/, 'only app.js is loaded as a script');
+  assert.doesNotMatch(html, /<style|\sstyle=|\son[a-z]+=/i, 'no inline styles or handlers');
+  assert.doesNotMatch(html + css, /https?:\/\/(?!open-meteo\.com"|api\.open-meteo|geocoding-api\.open-meteo|photon\.komoot)/, 'nothing from other sites');
+  assert.doesNotMatch(css, /@import|url\(/);
+});
+
+test('the script has no HTML or code-string sinks', () => {
+  for (const sink of [/\.innerHTML\s*=/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\(/, /new Function/, /setTimeout\(\s*['"`]/, /setAttribute\(\s*['"]on/]) {
+    assert.doesNotMatch(app, sink, String(sink));
+  }
+});
+
+test('requests to other sites send no cookies or referrer', () => {
+  assert.match(app, /referrerPolicy: 'no-referrer', credentials: 'omit'/);
+});
+
+async function presetWith({ content, origin = 'https://example.test', body = {}, ok = true }) {
+  const fetched = [];
+  const context = vm.createContext({
+    URL, location: { href: 'https://example.test/solar/', origin: 'https://example.test' },
+    document: { querySelector: () => (content == null ? null : { content }) },
+    fetch: async (url, options) => { fetched.push({ url: String(url), options }); return { ok, json: async () => body }; },
+    Intl, Date, Math, JSON, Number, Object, Array, String,
+  });
+  const core = app.slice(0, app.indexOf('// ==== UI'));
+  const loader = app.slice(app.indexOf('async function loadPreset('), app.indexOf('// ==== Setup sheet'));
+  vm.runInContext(core + loader, context);
+  return { result: await vm.runInContext('loadPreset()', context), fetched };
+}
+
+test('a preset is read only from the same site, without sending it elsewhere', async () => {
+  for (const content of ['https://evil.test/settings.json', '//evil.test/x.json', '']) {
+    const { result, fetched } = await presetWith({ content });
+    assert.equal(result, null); assert.equal(fetched.length, 0);
+  }
+  const { result, fetched } = await presetWith({ content: 'settings.json', body: { lat: -37.81234, lon: 144.96789, systemKw: 13.2, loads: [{ kind: 'fixed', name: '<b>x</b>', kw: 1, hours: 2, from: 9, to: 17 }] } });
+  assert.equal(fetched[0].url, 'https://example.test/solar/settings.json');
+  assert.equal(fetched[0].options.credentials, 'same-origin');
+  assert.equal(result.lat, -37.81); assert.equal(result.lon, 144.97); assert.equal(result.systemKw, 13.2);
+  assert.equal(result.loads[0].name, '<b>x</b>', 'kept as text; the page shows it with textContent');
+  assert.equal((await presetWith({ content: 'settings.json', body: { lat: 'x' } })).result, null);
+});
+
+test('the service worker caches the app shell and nothing from other sites', async () => {
   const w = worker();
   await w.lifecycle('install');
-  const chartRequest = w.added.find(request => request.url === chartUrl);
-  assert.equal(chartRequest.integrity, integrity);
-  assert.equal(chartRequest.mode, 'cors');
-  assert.equal(chartRequest.credentials, 'omit');
-  const fresh = worker();
-  await fresh.fetch(chartUrl);
-  assert.equal(fresh.fetched[0].integrity, integrity);
+  const added = w.added.map(r => typeof r === 'string' ? r : r.url);
+  assert.ok(added.every(u => u.startsWith(scope)));
+  for (const file of ['index.html', 'app.js', 'app.css']) assert.ok(added.includes(scope + file), file);
 });

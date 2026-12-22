@@ -1,9 +1,8 @@
 {
-  "name": "PV Forecast",
-  "short_name": "PV Forecast",
-  "description": "PV output forecast using Open-Meteo GTI data",
+  "name": "Solar Forecast",
+  "short_name": "Solar",
+  "description": "A solar forecast that plans when to run things",
   "display": "standalone",
-  "orientation": "portrait-primary",
   "theme_color": "#FBF5E9",
   "background_color": "#FBF5E9",
   "start_url": "./",
