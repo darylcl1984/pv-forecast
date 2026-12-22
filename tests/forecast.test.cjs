@@ -170,6 +170,10 @@ test('a start-up surge is kept only when it is higher than the running draw and 
   const base = { kind: 'fixed', name: 'AC', kw: 2, hours: 2, from: 9, to: 17 };
   const clean = v => JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify({ ...base, ...v })})`)));
   assert.deepEqual(clean({ startKw: 7, startHours: 0.4 }), { ...base, startKw: 7, startHours: 0.5 });
-  for (const v of [{ startKw: 1.5, startHours: 0.5 }, { startKw: 7, startHours: 3 }, { startKw: 7, startHours: 0 }, { startKw: 500, startHours: 0.5 }, { startKw: '7', startHours: 0.5 }])
+  for (const v of [{ startKw: 1.5, startHours: 0.5 }, { startKw: 7, startHours: 3 }, { startKw: 7, startHours: 2 }, { startKw: 7, startHours: 0 }, { startKw: 500, startHours: 0.5 }, { startKw: '7', startHours: 0.5 }])
     assert.deepEqual(clean(v), base, JSON.stringify(v));
+  // Cleaning twice gives the same load, even when Hours isn't a whole quarter hour.
+  const odd = clean({ hours: 1.2, startKw: 7, startHours: 1.15 });
+  assert.deepEqual(JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify(odd)})`))), odd);
+  assert.equal(clean({ startKw: 7, startHours: 0.2 }).startHours, 0.25);
 });

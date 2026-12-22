@@ -62,7 +62,8 @@ function sanitizedLoad(value) {
   if (hours === null || hours > to - from) return null;
   // An optional start-up surge: startKw for the first startHours, then kw (a heat pump or air conditioner).
   const startKw = inRange(value.startKw, 0, 100) && value.startKw > kw ? value.startKw : 0;
-  const startHours = startKw && inRange(value.startHours, 0.25, hours) ? Math.round(value.startHours * 4) / 4 : 0;
+  const rounded = Number.isFinite(value.startHours) ? Math.round(value.startHours * 4) / 4 : 0;
+  const startHours = startKw && rounded >= 0.25 && rounded < hours ? rounded : 0;
   return startKw && startHours ? { kind, name, kw, hours, from, to, startKw, startHours } : { kind, name, kw, hours, from, to };
 }
 function sanitizedConfig(value) {
@@ -922,6 +923,9 @@ function readFields() {
   const loads = [];
   for (const [i, raw] of draft.loads.entries()) {
     const clean = sanitizedLoad(raw), card = $('loadList').children[i];
+    if (clean && raw.kind !== 'car' && raw.startKw > 0 && !clean.startKw) {
+      settingsError(`${clean.name}: Start-up kW must be more than kW, and Start-up hours at least 0.25 and less than Hours. Use 0 for no start-up surge.`, card?.querySelector('input[data-key="startKw"]')); return null;
+    }
     if (!clean) {
       const why = raw.kind === 'car' ? 'check its kW and that "Not before" is earlier than "Done by"' : 'check its kW, and that its hours fit between "Not before" and "Done by"';
       settingsError(`${raw.name || 'An item'}: ${why}.`, card?.querySelector('input[data-key="kw"]')); return null;

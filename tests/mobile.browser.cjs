@@ -225,6 +225,10 @@ function watch(page) {
     assert.match(await surgePage.locator('.plan-detail').first().textContent(), /^Switch on .+ · 7 kW for 30m, then 2\.5 kW until /);
     await surgePage.locator('#headerGear').click();
     assert.equal(await surgePage.locator('.load-card input[data-key="startKw"]').inputValue(), '7');
+    await surgePage.locator('.load-card input[data-key="startHours"]').fill('5');
+    await surgePage.locator('#applyBtn').click();
+    assert.match(await surgePage.locator('#settingsError').textContent(), /Start-up kW must be more than kW/);
+    await surgePage.locator('.load-card input[data-key="startHours"]').fill('0.5');
     await surgePage.locator('#applyBtn').click();
     await surgePage.locator('#configPanel').waitFor({ state: 'hidden' });
     const surgeSaved = await surgePage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).loads[0]);
