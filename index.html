@@ -133,6 +133,13 @@
       <div class="field"><label class="field-label" for="cfgDays">Forecast days</label><input id="cfgDays" type="number" inputmode="numeric" step="1" min="1" max="16" required></div>
     </div></details>
 
+    <details class="advanced" id="backupSettings"><summary>Backup</summary>
+      <p class="field-help">Save your setup and daily log as a file on this device, and load it back here or on another device. Nothing is uploaded.</p>
+      <div class="backup-actions"><button class="secondary" type="button" id="backupSave">Save backup</button><button class="secondary" type="button" id="backupLoad">Load backup</button></div>
+      <input id="backupFile" class="hidden" type="file" accept=".json,application/json" aria-label="Backup file">
+      <p class="field-help" id="backupMessage" role="status"></p>
+    </details>
+
     <details class="system-guide" id="systemGuide">
       <summary><span class="guide-heading">Understand your system<small>Panel sizing, the formula and calibration</small></span><span class="guide-chevron" aria-hidden="true">›</span></summary>
       <div class="guide-content">

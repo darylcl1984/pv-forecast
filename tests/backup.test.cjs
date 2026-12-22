@@ -1,0 +1,62 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = readFileSync(join(__dirname, '../app.js'), 'utf8');
+const core = source.slice(0, source.indexOf('// ==== UI'));
+const context = vm.createContext({ Date, Intl, URLSearchParams, Math, JSON, Number, Object, Array, String });
+vm.runInContext(core, context);
+const run = code => vm.runInContext(code, context);
+const cfg = { lat: -33.8712, lon: 151.2093, locationName: 'Sydney', systemKw: 6.6, inverterKw: 5, configured: true,
+  loads: [{ kind: 'appliance', name: 'Dishwasher', kw: 1, hours: 1.5, from: 10, to: 16 }] };
+const log = { '2026-12-20': { f: 30, a: 28, pr: 0.8 }, '2026-12-21': { f: 32, a: null, pr: 0.8 } };
+const backup = () => JSON.parse(JSON.stringify(run(`backupData(${JSON.stringify(cfg)}, ${JSON.stringify(log)}, '2026-12-22T01:00:00Z')`)));
+const read = value => run(`readBackup(${JSON.stringify(typeof value === 'string' ? value : JSON.stringify(value))})`);
+
+test('a saved backup loads back to the same settings and log, with the location still rounded', () => {
+  const file = backup();
+  assert.deepEqual(Object.keys(file), ['app', 'version', 'saved', 'config', 'log']);
+  assert.equal(file.saved, '2026-12-22');
+  assert.equal(file.config.lat, -33.87);
+  const result = read(file);
+  assert.equal(result.error, undefined);
+  assert.equal(result.saved, '2026-12-22');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.config)), file.config);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.log)), log);
+});
+
+test('anything that is not exactly a backup is refused', () => {
+  const bad = [
+    'not json', '[]', 'null', '"text"', JSON.stringify({}),
+    { ...backup(), app: 'other' },
+    { ...backup(), extra: 1 },
+    { ...backup(), config: [] },
+    { ...backup(), config: { ...backup().config, script: '<img src=x onerror=alert(1)>' } },
+    { ...backup(), log: [1, 2] },
+    '{"app":"solar-forecast","version":1,"config":{},"__proto__":{"x":1}}',
+  ];
+  for (const value of bad) assert.match(read(value).error, /isn't a Solar Forecast backup/, JSON.stringify(value).slice(0, 80));
+  assert.match(read({ ...backup(), version: 2 }).error, /different version/);
+  assert.match(read({ ...backup(), config: { systemKw: 5 } }).error, /no location/);
+  assert.match(read('x'.repeat(256 * 1024 + 1)).error, /too big/);
+});
+
+test('values inside a backup are cleaned like saved settings', () => {
+  const file = backup();
+  file.config.locationName = '<b>Home</b>'.repeat(20);
+  file.config.systemKw = 1e9;
+  file.config.lat = -33.876543;
+  file.config.loads = Array.from({ length: 50 }, () => ({ kind: 'appliance', name: 'x'.repeat(500), kw: 1, hours: 1, from: 9, to: 15, evil: true }));
+  file.log = { 'not-a-date': { f: 1, a: 1, pr: 0.8 }, '2026-12-20': { f: -5, a: 1, pr: 0.8 }, '2026-12-19': { f: 20, a: 'x', pr: 0.8, more: 1 } };
+  file.saved = '2026-02-31';
+  const result = JSON.parse(JSON.stringify(read(file)));
+  assert.equal(result.config.locationName.length, 80);
+  assert.equal(result.config.systemKw, 6.6);
+  assert.equal(result.config.lat, -33.88);
+  assert.equal(result.config.loads.length, 8);
+  assert.ok(result.config.loads.every(l => l.name.length <= 40 && !('evil' in l)));
+  assert.deepEqual(result.log, { '2026-12-19': { f: 20, a: null, pr: 0.8 } });
+  assert.equal(result.saved, null);
+});

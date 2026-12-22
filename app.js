@@ -267,6 +267,33 @@ function suggestedRatio(log, pr) {
   return inRange(ratio, 0.1, 1) ? { ratio, days: used.length, diff: forecast / actual - 1 } : null;
 }
 
+// ==== Backup: a file with the settings and daily log, saved and loaded on this device only.
+// A loaded file is untrusted: it is size-checked before parsing, must have exactly the known
+// keys, and goes through the same sanitisers as anything read from localStorage.
+const BACKUP_APP = 'solar-forecast', BACKUP_VERSION = 1, BACKUP_MAX_BYTES = 256 * 1024;
+const BACKUP_KEYS = ['app', 'version', 'saved', 'config', 'log'];
+const BACKUP_CONFIG_KEYS = Object.keys(DEFAULTS);
+function backupData(cfg, log, savedIso) {
+  return { app: BACKUP_APP, version: BACKUP_VERSION, saved: String(savedIso).slice(0, 10), config: sanitizedConfig(cfg), log: sanitizedLog(log) };
+}
+const plainObject = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+function readBackup(text) {
+  const notBackup = { error: "That file isn't a Solar Forecast backup." };
+  if (typeof text !== 'string') return notBackup;
+  if (text.length > BACKUP_MAX_BYTES) return { error: 'That file is too big to be a backup.' };
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return notBackup; }
+  if (!plainObject(data) || data.app !== BACKUP_APP) return notBackup;
+  if (data.version !== BACKUP_VERSION) return { error: 'That backup is from a different version of the app.' };
+  if (Object.keys(data).some(k => !BACKUP_KEYS.includes(k))) return notBackup;
+  if (!plainObject(data.config) || Object.keys(data.config).some(k => !BACKUP_CONFIG_KEYS.includes(k))) return notBackup;
+  if (data.log != null && !plainObject(data.log)) return notBackup;
+  const config = sanitizedConfig(data.config);
+  if (!config.configured) return { error: 'That backup has no location, so there is nothing to restore.' };
+  const saved = typeof data.saved === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.saved) && realDate(data.saved) ? data.saved : null;
+  return { config, log: sanitizedLog(data.log), saved };
+}
+
 // Settings guide calculators.
 function panelCapacity(count, watts) {
   if (!Number.isInteger(count) || count < 1 || count > 100000 || !Number.isFinite(watts) || watts < 1 || watts > 5000) return null;
@@ -843,7 +870,7 @@ function populateFields() {
 function openSettings() {
   if ($('configPanel').open) return;
   draft = { ...config, loads: (config.loads || []).map(l => ({ ...l })) }; directionTouched = false; populateFields();
-  $('settingsError').classList.add('hidden'); $('addressInput').value = ''; hideAcList();
+  $('settingsError').classList.add('hidden'); $('addressInput').value = ''; hideAcList(); backupMessage('');
   resetGuide(); $('configPanel').showModal(); $('settingsBody').scrollTop = 0;
 }
 function settingsError(message, input) {
@@ -874,6 +901,33 @@ function readFields() {
   }
   next.loads = loads;
   return next;
+}
+function backupMessage(text) { $('backupMessage').textContent = text; }
+function saveBackup() {
+  if (!config.configured) { backupMessage('Save your setup first.'); return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([JSON.stringify(backupData(config, readLog(), today), null, 2)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob); link.download = `solar-forecast-backup-${today}.json`;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  backupMessage('Saved to your downloads. It holds your saved setup, not unsaved changes above.');
+}
+async function loadBackup(file) {
+  if (!file) return;
+  if (file.size > BACKUP_MAX_BYTES) { backupMessage('That file is too big to be a backup.'); return; }
+  let result;
+  try { result = readBackup(await file.text()); } catch (e) { result = { error: "That file couldn't be read." }; }
+  if (result.error) { backupMessage(result.error); return; }
+  const days = Object.keys(result.log).length;
+  const from = result.saved ? ` from ${dayDate(result.saved)}` : '';
+  if (!confirm(`Replace your setup and daily log with the backup${from}? It has ${days} logged ${days === 1 ? 'day' : 'days'}.`)) return;
+  const refetch = forecastSettingsKey(result.config) !== forecastSettingsKey(config) || !allDays.length;
+  config = result.config; saveConfig(); writeJSON(LOG_KEY, result.log);
+  draft = { ...config, loads: config.loads.map(l => ({ ...l })) }; populateFields();
+  $('settingsError').classList.add('hidden');
+  backupMessage(`Restored your setup and ${days} logged ${days === 1 ? 'day' : 'days'}.`);
+  if (refetch) fetchForecast(); else { $('locationLabel').textContent = config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`; renderAll(); }
 }
 function closeSettings() { $('configPanel').close(); }
 function hideAcList() { $('acList').classList.add('hidden'); $('addressInput').setAttribute('aria-expanded', 'false'); $('addressInput').removeAttribute('aria-activedescendant'); acResults = []; acHighlight = -1; }
@@ -1002,6 +1056,9 @@ function wire() {
     renderLog();
     setTimeout(() => { logSaved = ''; }, 60000);
   });
+  $('backupSave').addEventListener('click', saveBackup);
+  $('backupLoad').addEventListener('click', () => { $('backupFile').value = ''; $('backupFile').click(); });
+  $('backupFile').addEventListener('change', () => loadBackup($('backupFile').files[0]));
   $('useLogRatio').addEventListener('click', () => {
     const s = suggestedRatio(readLog(), config.pr); if (!s) return;
     config = { ...config, pr: s.ratio }; saveConfig();
