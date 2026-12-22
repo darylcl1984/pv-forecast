@@ -177,6 +177,30 @@ function watch(page) {
     await restorePage.locator('#configClose').click();
     await restorePage.locator('.plan-item').first().waitFor();
     assert.equal(await restorePage.evaluate(() => globalThis.pwned), undefined);
+
+    // Cancelling keeps what's there; a valid backup with markup in its names shows it as text, also after a reload
+    const before = await restorePage.evaluate(() => localStorage.getItem('solar-forecast-config'));
+    const hostileFile = JSON.parse(require('node:fs').readFileSync(backupPath, 'utf8'));
+    hostileFile.config.locationName = ATTACK; hostileFile.config.loads[0].name = ATTACK.slice(0, 40);
+    const hostilePath = path.join(os.tmpdir(), 'pv-forecast-hostile-backup.json');
+    require('node:fs').writeFileSync(hostilePath, JSON.stringify(hostileFile));
+    await restorePage.locator('#headerGear').click();
+    await restorePage.evaluate(() => { document.getElementById('backupSettings').open = true; });
+    restorePage.once('dialog', d => d.dismiss());
+    await restorePage.locator('#backupFile').setInputFiles(hostilePath);
+    await restorePage.waitForTimeout(300);
+    assert.equal(await restorePage.evaluate(() => localStorage.getItem('solar-forecast-config')), before, 'cancel changes nothing');
+    restorePage.once('dialog', d => d.accept());
+    await restorePage.locator('#backupFile').setInputFiles([]);
+    await restorePage.locator('#backupFile').setInputFiles(hostilePath);
+    await restorePage.locator('#backupMessage', { hasText: 'Restored your setup' }).waitFor();
+    await restorePage.locator('#configClose').click();
+    await restorePage.reload();
+    await restorePage.locator('.plan-item').first().waitFor();
+    assert.equal(await restorePage.locator('#locationLabel').textContent(), ATTACK.slice(0, 80));
+    assert.equal(await restorePage.locator('.plan-name').first().textContent(), ATTACK.slice(0, 40));
+    assert.equal(await restorePage.locator('#locationLabel img, .plan-name img').count(), 0);
+    assert.equal(await restorePage.evaluate(() => globalThis.pwned), undefined);
     assert.deepEqual(restoreProblems, []);
     await restore.close();
 

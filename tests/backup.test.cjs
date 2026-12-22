@@ -60,3 +60,23 @@ test('values inside a backup are cleaned like saved settings', () => {
   assert.deepEqual(result.log, { '2026-12-19': { f: 20, a: null, pr: 0.8 } });
   assert.equal(result.saved, null);
 });
+
+test('hostile shapes: prototype keys, huge numbers, impossible dates, deep nesting, spoofing text', () => {
+  const base = backup();
+  assert.match(read(`{"app":"solar-forecast","version":1,"config":{"__proto__":{"configured":true},"lat":1,"lon":1},"log":{}}`).error, /isn't/);
+  assert.match(read(`{"app":"solar-forecast","version":1,"config":{"constructor":1,"lat":1,"lon":1}}`).error, /isn't/);
+  assert.equal(run('({}).configured'), undefined, 'nothing reaches Object.prototype');
+  const huge = JSON.stringify(base).replace('"systemKw":6.6', '"systemKw":1e400');
+  assert.equal(read(huge).config.systemKw, 6.6);
+  const dates = read({ ...base, log: { '2026-99-01': { f: 1, a: 1, pr: 0.8 }, '0000-00-00': { f: 1, a: 1, pr: 0.8 }, '__proto__': { f: 1, a: 1, pr: 0.8 } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(dates.log)), {});
+  const deep = '{"app":"solar-forecast","version":1,"config":{"lat":1,"lon":1,"loads":' + '['.repeat(5000) + ']'.repeat(5000) + '}}';
+  assert.equal(read(deep).config.loads.length, 0);
+  const tricky = read({ ...base, config: { ...base.config, locationName: 'Home\u202Eevil\u200B\u2028\uD800' + '😀'.repeat(100) } });
+  assert.equal(tricky.config.locationName.startsWith('Homeevil'), true);
+  assert.equal(Array.from(tricky.config.locationName).length, 80);
+  assert.ok(!/[\u202e\u200b\u2028]/.test(tricky.config.locationName));
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(tricky.config.locationName), 'no broken surrogate pair');
+  const hours = read({ ...base, config: { ...base.config, loads: [{ kind: 'fixed', name: 'Pump', kw: 1, hours: 2, from: 9.5, to: 23.7 }] } });
+  assert.deepEqual([hours.config.loads[0].from, hours.config.loads[0].to], [8, 18], 'only whole hours, like the hour pickers');
+});

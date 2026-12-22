@@ -36,13 +36,19 @@ function coarseCoords(lat, lon) { return validCoords(lat, lon) ? { lat: round2(l
 function inRange(value, min, max) { return Number.isFinite(value) && value >= min && value <= max; }
 function cleanText(value, max) {
   // Labels are shown with textContent only; this just keeps them short and printable.
-  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
+  // Control, zero-width and direction-override characters are dropped so a label can't pose as
+  // another; it is cut by whole characters and any broken surrogate pair is replaced.
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/[\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim();
+  const cut = Array.from(text).slice(0, max).join('');
+  return typeof cut.toWellFormed === 'function' ? cut.toWellFormed() : cut;
 }
 function sanitizedLoad(value) {
   if (!value || typeof value !== 'object') return null;
   const kind = value.kind === 'car' ? 'car' : 'fixed';
   const name = cleanText(value.name, 40) || (kind === 'car' ? 'Car' : 'Appliance');
-  const from = inRange(value.from, 0, 24) ? value.from : 8, to = inRange(value.to, 0, 24) ? value.to : 18;
+  const hour = v => Number.isInteger(v) && v >= 0 && v <= 24;
+  const from = hour(value.from) ? value.from : 8, to = hour(value.to) ? value.to : 18;
   if (to - from < 0.25) return null;
   const kw = inRange(value.kw, 0.05, 100) ? value.kw : null;
   if (kw === null) return null;
@@ -253,7 +259,7 @@ function sanitizedLog(value) {
   const out = {};
   if (!value || typeof value !== 'object') return out;
   for (const [date, entry] of Object.entries(value).slice(-120)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !entry || typeof entry !== 'object') continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !realDate(date) || !entry || typeof entry !== 'object') continue;
     const f = inRange(entry.f, 0, 100000) ? entry.f : null, a = inRange(entry.a, 0, 100000) ? entry.a : null, pr = inRange(entry.pr, 0.1, 1) ? entry.pr : null;
     if (f !== null && pr !== null) out[date] = { f, a, pr };
   }
