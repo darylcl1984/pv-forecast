@@ -201,7 +201,7 @@ test('heating and cooling runs only on hot or cold days, at its own times, befor
   c.rows = withTemps(() => 35);
   assert.equal(run('planDay(rows, {...cfg, loads}, 17)', c).items[0].status, 'passed');
   // Bad shapes are refused
-  for (const bad of [{ ...climate, kw: 0 }, { ...climate, hotAboveC: null, coldBelowC: null }, { ...climate, coldBelowC: 30 }, { ...climate, hotFrom: 16, hotTo: 10, coldBelowC: null }])
+  for (const bad of [{ ...climate, kw: 0 }, { ...climate, hotAboveC: null, coldBelowC: null }, { ...climate, coldBelowC: 30 }, { ...climate, hotFrom: 16, hotTo: 10, coldBelowC: null }, { ...climate, hotFrom: 16, hotTo: 10 }, { ...climate, hotAboveC: 65 }])
     assert.equal(run(`sanitizedLoad(${JSON.stringify(bad)})`, c), null, JSON.stringify(bad));
   const hotOnly = JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify({ ...climate, coldBelowC: null })})`, c)));
   assert.equal(hotOnly.coldBelowC, null); assert.equal(hotOnly.hotAboveC, 25);
@@ -215,8 +215,10 @@ test('a weekly car target goes to the sunniest days', () => {
   const day = (date, kw) => ({ date, rows: Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 9 && i < 16 ? kw : 0, temp: 20 })) });
   c.days = [day('2026-12-23', 2), day('2026-12-24', 5), day('2026-12-25', 1), day('2026-12-26', 4.5)];
   const week = run('weeklyCarPlan(days, cfg2, () => 0)', c);
-  assert.deepEqual([...week.plan.keys()], ['2026-12-24', '2026-12-26']);
-  assert.ok(Math.abs([...week.plan.values()].reduce((a, b) => a + b, 0) - 35) < 1e-6);
+  // Four days of forecast carry 4/7 of the target, and the sunniest day covers it.
+  assert.equal(week.target, 20);
+  assert.deepEqual([...week.plan.keys()], ['2026-12-24']);
+  assert.ok(Math.abs([...week.plan.values()].reduce((a, b) => a + b, 0) - 20) < 1e-6);
   assert.equal(week.left, 0);
   // A rest day plans no charging, and a charging day charges only its share
   c.week = week;
@@ -224,4 +226,16 @@ test('a weekly car target goes to the sunniest days', () => {
   const charge = run("planDay(days[1].rows, dayConfig(cfg2, week, '2026-12-24'), 0)", c).items[0];
   assert.ok(Math.abs(charge.kwh - week.plan.get('2026-12-24')) < 0.01);
   assert.equal(run('weeklyCarPlan(days, cfg, () => 0)', c), null, 'no target, no weekly plan');
+  // A settings object rebuilt with the same values still matches its car
+  c.copy = JSON.parse(JSON.stringify(c.cfg2));
+  assert.equal(run("planDay(days[0].rows, dayConfig(copy, week, '2026-12-23'), 0)", c).items[0].status, 'rest');
+  // No leftover of a few kWh becomes a day of its own, and fewer than 7 days scale the target
+  c.cfg3 = run(`({...cfg, loads: [sanitizedLoad(${JSON.stringify({ ...car, weeklyKwh: 140 })})]})`, c);
+  const short = run('weeklyCarPlan(days, cfg3, () => 0)', c);
+  assert.equal(short.target, 80);
+  assert.deepEqual([...short.plan.keys()].sort(), ['2026-12-23', '2026-12-24', '2026-12-26'], 'spread over the sunniest days when one is not enough');
+  c.cfg4 = run(`({...cfg, loads: [sanitizedLoad(${JSON.stringify({ ...car, weeklyKwh: 70 })})]})`, c);
+  c.days2 = [day('2026-12-23', 5.1), day('2026-12-24', 5), day('2026-12-25', 5), day('2026-12-26', 5), day('2026-12-27', 5), day('2026-12-28', 5), day('2026-12-29', 5)];
+  const big = run('weeklyCarPlan(days2, cfg4, () => 0)', c);
+  assert.ok([...big.plan.values()].every(v => v >= 3), 'no tiny charging days');
 });

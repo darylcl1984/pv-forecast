@@ -75,9 +75,10 @@ function sanitizedLoad(value) {
 function sanitizedClimate(value, hour) {
   const kw = inRange(value.kw, 0.05, 100) ? value.kw : null;
   if (kw === null) return null;
-  const side = (limit, from, to) => inRange(limit, -50, 60) && hour(from) && hour(to) && to > from ? { limit, from, to } : null;
+  // A limit left blank (null) turns that side off; a limit that is set but invalid refuses the item.
+  const side = (limit, from, to) => (limit == null ? null : inRange(limit, -50, 60) && hour(from) && hour(to) && to > from ? { limit: Math.round(limit * 2) / 2, from, to } : false);
   const hot = side(value.hotAboveC, value.hotFrom, value.hotTo), cold = side(value.coldBelowC, value.coldFrom, value.coldTo);
-  if (!hot && !cold) return null;
+  if (hot === false || cold === false || (!hot && !cold)) return null;
   if (hot && cold && cold.limit >= hot.limit) return null;
   return { kind: 'climate', name: cleanText(value.name, 40) || 'Heating and cooling', kw,
     hotAboveC: hot ? hot.limit : null, hotFrom: hot ? hot.from : 11, hotTo: hot ? hot.to : 17,
@@ -236,7 +237,8 @@ function planDay(rows, cfg, fromHour = 0) {
   // Heating and cooling runs at set times when the forecast calls for it, so it goes first.
   loads.forEach((load, index) => {
     if (load.kind !== 'climate') return;
-    const temps = (from, to) => rows.filter(r => r.hour > from && r.hour <= to && Number.isFinite(r.temp)).map(r => r.temp);
+    // A temperature is the reading at its stamped hour, so both ends of the hours count.
+    const temps = (from, to) => rows.filter(r => r.hour >= from && r.hour <= to && Number.isFinite(r.temp)).map(r => r.temp);
     const hotT = load.hotAboveC !== null ? temps(load.hotFrom, load.hotTo) : [], coldT = load.coldBelowC !== null ? temps(load.coldFrom, load.coldTo) : [];
     if (!hotT.length && !coldT.length) { items.push({ load, index, status: 'unknown' }); return; }
     const hottest = hotT.length ? Math.max(...hotT) : null, coldest = coldT.length ? Math.min(...coldT) : null;
@@ -315,22 +317,25 @@ function carSpare(day, cfg, fromHour = 0) {
 function weeklyCarPlan(days, cfg, fromHourOf) {
   const car = (cfg.loads || []).find(l => l.kind === 'car');
   if (!car || !(car.weeklyKwh > 0)) return null;
-  const ranked = days.map(d => ({ date: d.date, spare: carSpare(d, cfg, fromHourOf(d)) })).filter(e => e.spare >= 3)
+  // Planned forward over the next 7 days from today; charging already done isn't known.
+  const week = days.slice(0, 7), target = car.weeklyKwh * Math.min(1, week.length / 7);
+  const ranked = week.map(d => ({ date: d.date, spare: carSpare(d, cfg, fromHourOf(d)) })).filter(e => e.spare >= 3)
     .sort((a, b) => b.spare - a.spare || (a.date < b.date ? -1 : 1));
   const plan = new Map();
-  let left = car.weeklyKwh;
+  let left = target;
   for (const e of ranked) {
-    if (left < 0.5) break;
+    if (left < 0.5 || (plan.size && left < 3)) break;
     const kwh = Math.min(e.spare, left);
     plan.set(e.date, kwh); left -= kwh;
   }
-  return { car, plan, left: Math.max(0, left) };
+  return { car, plan, target, left: Math.max(0, left) };
 }
 // The settings for one day, with the car's share of a weekly target (or a rest day).
 function dayConfig(cfg, week, date) {
   if (!week) return cfg;
   const kwh = week.plan.get(date) || 0;
-  return { ...cfg, loads: cfg.loads.map(l => (l === week.car ? (kwh > 0 ? { ...l, kwh } : { ...l, rest: true }) : l)) };
+  const car = cfg.loads.find(l => l.kind === 'car');
+  return { ...cfg, loads: cfg.loads.map(l => (l === car ? (kwh > 0 ? { ...l, kwh } : { ...l, rest: true }) : l)) };
 }
 
 // ==== Daily log, for tuning the performance ratio from real inverter totals.
@@ -649,8 +654,8 @@ function climateRange(load) {
 let weekCache = null;
 function currentWeek() {
   const today = siteTodayStr(), key = JSON.stringify([today, Math.floor(siteNowH() * 4), allDays.length && allDays[0].date, config]);
-  if (!weekCache || weekCache.key !== key || weekCache.days !== allDays) {
-    weekCache = { key, days: allDays, week: weeklyCarPlan(allDays.filter(d => d.date >= today), config, fromHourFor) };
+  if (!weekCache || weekCache.key !== key || weekCache.days !== allDays || weekCache.cfg !== config) {
+    weekCache = { key, days: allDays, cfg: config, week: weeklyCarPlan(allDays.filter(d => d.date >= today), config, fromHourFor) };
   }
   return weekCache.week;
 }
@@ -671,7 +676,7 @@ function renderPlan(day, plan, past) {
     else if (it.status === 'none') { detail = `No spare sun at ${it.load.minKw} kW or more`; badge = 'grid'; tone = 'grey'; }
     else if (it.status === 'rest') {
       const week = currentWeek(), best = week ? [...week.plan.keys()].sort().map(dayInSentence) : [];
-      detail = best.length ? `Not needed today. Best days for your ${fmtKwh(it.load.weeklyKwh)} kWh a week: ${joinNames(best)}` : 'Not needed today';
+      detail = best.length ? `Not needed today. Best days for your ${fmtKwh(it.load.weeklyKwh)} kWh a week: ${joinNames(best)}` : 'Not enough spare sun this week to plan charging';
       badge = 'rest'; tone = 'grey';
     }
     else if (it.status === 'off') { detail = `Likely off: the forecast stays${climateRange(it.load)}`; badge = 'off'; tone = 'grey'; }
@@ -753,8 +758,8 @@ function renderWeek() {
     const week = currentWeek();
     if (week) {
       const days = [...week.plan.keys()].sort().map(dayInSentence);
-      text = days.length ? `Charge ${week.car.name} on ${joinNames(days)} for your ${fmtKwh(week.car.weeklyKwh)} kWh a week` : `Not enough spare sun this week for ${week.car.name}`;
-      text += week.left >= 1 && days.length ? `; the sun covers about ${fmtKwh(week.car.weeklyKwh - week.left)} kWh of it.` : '.';
+      text = days.length ? `Best days to charge ${week.car.name} for your ${fmtKwh(week.car.weeklyKwh)} kWh a week: ${joinNames(days)}` : `Not enough spare sun this week for ${week.car.name}`;
+      text += week.left >= 1 && days.length ? `. The sun covers about ${fmtKwh(week.target - week.left)} kWh of it.` : '.';
     } else if (car) {
       const ranked = upcoming.map(d => ({ d, kwh: carSpare(d, config, fromHourFor(d)) })).filter(e => e.kwh >= 5).sort((a, b) => b.kwh - a.kwh).slice(0, 2);
       if (ranked.length) text = `${car.name.toLowerCase() === 'car' ? 'Best days to charge the car' : `Best days for ${car.name}`}: ${joinNames(ranked.map(e => dayLabel(e.d.date)))}, with about ${fmtKwh(Math.min(...ranked.map(e => e.kwh)))} kWh or more of spare sun.`;

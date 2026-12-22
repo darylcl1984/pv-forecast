@@ -247,7 +247,7 @@ function watch(page) {
     await homePage.goto(url);
     await homePage.locator('.plan-item').first().waitFor();
     assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Likely off: the forecast stays between 15° and 25°/);
-    assert.match(await homePage.locator('#weekAdvice').textContent(), /Charge Car on .+ for your 35 kWh a week/);
+    assert.match(await homePage.locator('#weekAdvice').textContent(), /Best days to charge Car for your 35 kWh a week: /);
     assert.match(await homePage.locator('#weekAdvice').textContent(), /Heat pump likely on tomorrow/);
     await homePage.locator('.day-chip').nth(1).click();
     assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Hot day, \d+°: likely on 10 am to 4 pm · 7\.5 kW\. About [\d.]+ kWh from the grid/);

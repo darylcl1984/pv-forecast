@@ -21,7 +21,7 @@ Most solar forecast tools are locked inside inverter apps, need a subscription, 
 - **Best hours and spare power.** The headline says when to run big loads, using your background use, and shows the spare power now.
 - **Start-up surge.** An item can draw more when it starts (Start-up kW and Start-up hours), like an air conditioner. The plan suggests a switch-on time when spare sun covers that start, and says when it can't.
 - **Heating and cooling by the weather.** Add it with the temperatures it comes on at and its hours on hot and cold days. It's planned only on days the forecast calls for it, with the share the grid covers.
-- **A weekly car target.** Set kWh a week, and charging goes to the sunniest days left after everything else.
+- **A weekly car target.** Set kWh a week, and charging goes to the sunniest of the next 7 days, after everything else. It's planned forward from today and doesn't know what you've already charged.
 - **Export limit.** With a capped export, the app shows how much solar would be lost above the cap, and how much of it the plan uses.
 - **What it's worth.** With your grid price and feed-in, the plan shows what running in the sun saves.
 - **This week.** Every day with its range, the best days to charge the car, and the cloudy days.
@@ -104,6 +104,7 @@ The script produces per-day and overall PR statistics, identifies clipped hours 
 ## Limitations
 
 - **Forecast accuracy:** GTI is a weather-model forecast, not measured irradiance. Partly cloudy days can show ±50% error vs actual production.
+- **Heating and cooling is one or the other:** on a day that is both cold in the morning and hot in the afternoon, only the hot-day hours are planned.
 - **No live readings:** the chart and the spare power are forecast estimates, not inverter measurements. The daily log compares whole-day totals that you enter.
 - **Free API tier:** 10K calls/day, non-commercial use. Fine for personal use; commercial deployment requires an Open-Meteo paid plan.
 
