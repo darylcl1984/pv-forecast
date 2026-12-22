@@ -1,13 +1,22 @@
-# Monthly, grouped updates for the pinned GitHub Actions (full commit SHAs). The app itself has
-# no dependencies to update.
+# Monthly, grouped updates for the pinned GitHub Actions (full commit SHAs) and for Playwright,
+# which only the browser checks use. Each release waits a week before it is proposed.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     groups:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1

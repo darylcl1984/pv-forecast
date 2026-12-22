@@ -16,16 +16,18 @@ const screenshotDir = process.env.SCREENSHOT_DIR || path.join(os.tmpdir(), 'pv-f
 fs.mkdirSync(screenshotDir, { recursive: true });
 const fixedNow = '2026-12-22T23:40:00Z'; // 10:40 am on 23 Dec at the sample site (UTC+11)
 const ATTACK = '<img src=x onerror="globalThis.pwned=1">';
+// A neutral sample home for the screenshots: Sydney, generic appliances and prices.
 const config = {
-  lat: -35.2809, lon: 149.1301, systemKw: 6.6, inverterKw: 5, pr: .8, tilt: 22.5, azimuth: 180, forecastDays: 7,
-  baseKw: .4, exportLimitKw: 3, gridCents: 30, feedInCents: 4, locationName: 'Canberra, ACT', configured: true,
+  lat: -33.87, lon: 151.21, systemKw: 6.6, inverterKw: 5, pr: .8, tilt: 22.5, azimuth: 180, forecastDays: 7,
+  baseKw: .4, exportLimitKw: 3, gridCents: 30, feedInCents: 4, locationName: 'Sydney, NSW', configured: true,
   loads: [
-    { kind: 'fixed', name: 'Pool pump', kw: 1.1, hours: 6, from: 8, to: 18 },
-    { kind: 'fixed', name: 'Hot water heat pump', kw: 1, hours: 3, from: 9, to: 17 },
-    { kind: 'fixed', name: ATTACK, kw: 1, hours: 1.5, from: 9, to: 18 },
+    { kind: 'fixed', name: 'Dishwasher', kw: 1, hours: 1.5, from: 9, to: 18 },
+    { kind: 'fixed', name: 'Washing machine', kw: 1, hours: 1.5, from: 8, to: 18 },
     { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 8, to: 18, kmPerKwh: 6 },
   ],
 };
+// The same home with a load name that would run script if it were ever treated as markup.
+const attackConfig = { ...config, loads: [...config.loads, { kind: 'fixed', name: ATTACK, kw: 1, hours: 1, from: 9, to: 18 }] };
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname.replace(/^\/pv-forecast\//, '/');
@@ -41,16 +43,16 @@ function clockAt(context, iso) {
     globalThis.Date = class extends Original { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return new Original(t).getTime(); } };
   }, iso);
 }
-async function newContext(browser, options = {}, now = fixedNow) {
+async function newContext(browser, options = {}, now = fixedNow, settings = config) {
   const context = await browser.newContext({ serviceWorkers: 'block', ...options });
   await clockAt(context, now);
-  await context.addInitScript(c => { if (!localStorage.getItem('solar-forecast-config')) localStorage.setItem('solar-forecast-config', JSON.stringify(c)); }, config);
+  await context.addInitScript(c => { if (!localStorage.getItem('solar-forecast-config')) localStorage.setItem('solar-forecast-config', JSON.stringify(c)); }, settings);
   const outside = [];
   await context.route('**/*', route => {
     const u = new URL(route.request().url());
     if (u.hostname === '127.0.0.1') return route.continue();
     if (u.hostname === 'api.open-meteo.com') return route.fulfill({ json: fixture(), headers: { 'access-control-allow-origin': '*' } });
-    if (u.hostname === 'photon.komoot.io') return route.fulfill({ json: { features: [{ properties: { name: ATTACK, state: 'ACT', country: 'Australia' }, geometry: { coordinates: [149.130123, -35.280987] } }] }, headers: { 'access-control-allow-origin': '*' } });
+    if (u.hostname === 'photon.komoot.io') return route.fulfill({ json: { features: [{ properties: { name: ATTACK, state: 'NSW', country: 'Australia' }, geometry: { coordinates: [151.209876, -33.868765] } }] }, headers: { 'access-control-allow-origin': '*' } });
     outside.push(u.href);
     return route.abort();
   });
@@ -77,12 +79,10 @@ function watch(page) {
     assert.match(await page.locator('#heroTitle').textContent(), /big loads/);
     assert.match(await page.locator('#dailyRange').textContent(), /likely/);
     assert.equal(await page.locator('.day-chip').count(), 7);
-    assert.equal(await page.locator('.plan-item').count(), 4);
+    assert.equal(await page.locator('.plan-item').count(), 3);
     assert.equal(await page.locator('#chart svg').count(), 1);
     assert.ok(await page.locator('#valueNote').isVisible(), 'savings note shows with prices set');
     assert.ok(await page.locator('#capNote').isVisible(), 'export cap note shows with a limit set');
-    assert.equal(await page.evaluate(() => globalThis.pwned), undefined);
-    assert.equal(await page.locator('.plan-name').nth(2).textContent(), ATTACK, 'load names are text, not markup');
     await page.screenshot({ path: path.join(screenshotDir, 'phone.png'), fullPage: true });
 
     // Chart readout by touch and by keyboard
@@ -101,18 +101,18 @@ function watch(page) {
     await page.locator('#headerGear').click();
     await page.locator('#configPanel[open]').waitFor();
     await page.screenshot({ path: path.join(screenshotDir, 'phone-setup.png') });
-    await page.locator('#addressInput').fill('Canberra');
+    await page.locator('#addressInput').fill('Sydney');
     await page.locator('.ac-name').waitFor();
-    assert.equal(await page.locator('.ac-name').textContent(), `${ATTACK}, ACT, Australia`);
+    assert.equal(await page.locator('.ac-name').textContent(), `${ATTACK}, NSW, Australia`, 'place labels are text, not markup');
     await page.locator('.ac-name').click();
     await page.locator('#addLoadSelect').selectOption('Dryer');
-    assert.equal(await page.locator('.load-card').count(), 5);
+    assert.equal(await page.locator('.load-card').count(), 4);
     await page.locator('#applyBtn').click();
     await page.locator('#configPanel').waitFor({ state: 'hidden' });
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')));
-    assert.equal(saved.lat, -35.28); assert.equal(saved.lon, 149.13);
-    assert.equal(saved.loads.length, 5);
-    await page.locator('.plan-item').nth(4).waitFor();
+    assert.equal(saved.lat, -33.87); assert.equal(saved.lon, 151.21);
+    assert.equal(saved.loads.length, 4);
+    await page.locator('.plan-item').nth(3).waitFor();
     assert.equal(await page.evaluate(() => globalThis.pwned), undefined);
 
     // An impossible load is refused with a message
@@ -151,6 +151,28 @@ function watch(page) {
     await deskPage.screenshot({ path: path.join(screenshotDir, 'desktop.png'), fullPage: true });
     assert.deepEqual(deskProblems, []);
     await desk.context.close();
+
+    // A load name with markup in it stays text
+    const hostile = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, attackConfig);
+    const hostilePage = await hostile.context.newPage();
+    const hostileProblems = watch(hostilePage);
+    await hostilePage.goto(url);
+    await hostilePage.locator('.plan-item').nth(3).waitFor();
+    assert.equal(await hostilePage.locator('.plan-name').nth(3).textContent(), ATTACK);
+    assert.equal(await hostilePage.evaluate(() => globalThis.pwned), undefined);
+    assert.deepEqual(hostileProblems, []);
+    await hostile.context.close();
+
+    // A damaged forecast cache doesn't stop the app
+    const damaged = await newContext(browser, { viewport: { width: 390, height: 844 } });
+    await damaged.context.addInitScript(() => {
+      const key = JSON.stringify([-33.87, 151.21, 6.6, 5, .8, 22.5, 180, 7]);
+      localStorage.setItem('solar-forecast-cache', JSON.stringify({ ts: 1, key, data: { utc_offset_seconds: 1e15, hourly: { time: ['2026-12-23T10:00'], global_tilted_irradiance: [5] }, daily: { time: ['2026-12-23'] } } }));
+    });
+    const damagedPage = await damaged.context.newPage();
+    await damagedPage.goto(url);
+    await damagedPage.locator('.plan-item').first().waitFor();
+    await damaged.context.close();
 
     // First run with nothing saved opens setup
     const fresh = await browser.newContext({ serviceWorkers: 'block' });

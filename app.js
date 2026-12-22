@@ -109,12 +109,18 @@ function seriesKeys(hourly, prefix) {
 function primaryKey(keys, prefix) {
   return keys.includes(prefix) ? prefix : keys.includes(prefix + '_best_match') ? prefix + '_best_match' : keys[0];
 }
+function realDate(d) {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = new Date(d + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+}
 function validateForecast(data) {
   const hourly = data?.hourly, daily = data?.daily;
   if (!hourly || !Array.isArray(hourly.time) || !hourly.time.length || !daily || !Array.isArray(daily.time) || !daily.time.length) throw new Error('The weather service returned incomplete data.');
   const keys = seriesKeys(hourly, GTI);
   if (!keys.length || hourly.time.length > 500 || daily.time.length > 16) throw new Error('The weather service returned an unexpected forecast.');
-  if (!hourly.time.every(t => typeof t === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(t)) || !daily.time.every(t => typeof t === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t))) throw new Error('The weather service returned invalid times.');
+  if (!hourly.time.every(t => typeof t === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):00$/.test(t) && realDate(t.slice(0, 10))) || !daily.time.every(realDate)) throw new Error('The weather service returned invalid times.');
+  if (data.utc_offset_seconds != null && !(Number.isInteger(data.utc_offset_seconds) && Math.abs(data.utc_offset_seconds) <= 50400)) throw new Error('The weather service returned an invalid time zone.');
   for (const key of keys) {
     const values = hourly[key];
     if (!Array.isArray(values) || values.length !== hourly.time.length || !values.every(v => v == null || Number.isFinite(v))) throw new Error('The weather service returned invalid output data.');
@@ -451,7 +457,8 @@ function renderChart(day, plan, isToday, now) {
   if (rows.length < 2) { $('chart').replaceChildren(); $('chartReadout').textContent = 'No hourly forecast for this day.'; return; }
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
   if (plan.window) root.append(svg('rect', { class: 'c-window', x: x(plan.window.start), y: top, width: Math.max(1, x(plan.window.end) - x(plan.window.start)), height: bottom - top }));
-  const step = maxKw > 12 ? 5 : maxKw > 6 ? 2 : 1;
+  const raw = maxKw / 5, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
   for (let k = step; k < maxKw; k += step) {
     root.append(svg('line', { class: 'c-grid', x1: 0, x2: W, y1: y(k), y2: y(k) }));
     const t = svg('text', { class: 'c-text', x: W - 2, y: y(k) - 4, 'text-anchor': 'end' }); t.textContent = `${k} kW`; root.append(t);
@@ -475,7 +482,12 @@ function renderChart(day, plan, isToday, now) {
     const t = svg('text', { class: 'c-text', x: x(h), y: axisY, 'text-anchor': h === h0 ? 'start' : h === h1 ? 'end' : 'middle' });
     t.textContent = fmtTime(h).replace(/:00$/, ''); root.append(t);
   }
-  if (plan.window) { const t = svg('text', { class: 'c-text-green', x: x(plan.window.start) + 5, y: top + 14 }); t.textContent = 'best hours'; root.append(t); }
+  if (plan.window) {
+    // Keep the label clear of the "now" label when now sits near the window's start.
+    const nearNow = isToday && Math.abs(x(now) - x(plan.window.start)) < 90;
+    const t = svg('text', nearNow ? { class: 'c-text-green', x: x(plan.window.end) - 5, y: top + 14, 'text-anchor': 'end' } : { class: 'c-text-green', x: x(plan.window.start) + 5, y: top + 14 });
+    t.textContent = 'best hours'; root.append(t);
+  }
   lanes.forEach((it, i) => {
     root.append(svg('rect', { class: it.load.kind === 'car' ? 'lane-car' : `lane-${it.index % 4}`, x: x(it.start), y: laneTop + i * 12, width: Math.max(3, x(it.end) - x(it.start)), height: 8, rx: 4 }));
   });
@@ -686,8 +698,8 @@ async function loadPreset() {
   if (!name) return null;
   try {
     const url = new URL(name, location.href);
-    if (url.origin !== location.origin) return null;
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (url.origin !== location.origin || url.protocol !== location.protocol) return null;
+    const response = await fetch(url, { mode: 'same-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' });
     if (!response.ok) return null;
     const value = sanitizedConfig({ ...(await response.json()), configured: true });
     return value.configured ? value : null;
@@ -995,7 +1007,10 @@ function wire() {
 
 function registerWorker() {
   if (document.documentElement.dataset.sw !== 'on' || !('serviceWorker' in navigator)) return;
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}));
+  // Trusted Types (see the page's policy) allow this one script URL and nothing else.
+  const policy = window.trustedTypes?.createPolicy('sw', { createScriptURL: u => { if (u !== './sw.js') throw new TypeError('Unexpected script'); return u; } });
+  const url = policy ? policy.createScriptURL('./sw.js') : './sw.js';
+  window.addEventListener('load', () => navigator.serviceWorker.register(url, { updateViaCache: 'none' }).catch(() => {}));
   let controlled = !!navigator.serviceWorker.controller, reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!controlled) { controlled = true; return; } if (!reloaded) { reloaded = true; location.reload(); } });
 }
@@ -1006,11 +1021,19 @@ async function start() {
   const saved = readJSON(CONFIG_KEY);
   config = sanitizedConfig(saved);
   // Re-save once so locations stored by older versions are rounded to about 1 km.
-  if (saved && (saved.lat !== config.lat || saved.lon !== config.lon)) saveConfig();
+  if (saved && (saved.lat !== config.lat || saved.lon !== config.lon)) {
+    saveConfig();
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) { /* blocked */ }
+  }
   preset = await loadPreset();
   if (preset && !config.configured) { config = { ...preset }; saveConfig(); }
   if (config.configured) {
-    const cached = getCachedData(); if (cached) { lastUpdated = cached.ts; usingCache = true; processData(cached.data); }
+    const cached = getCachedData();
+    if (cached) {
+      // A damaged cache must never stop the app: drop it and fetch afresh.
+      try { lastUpdated = cached.ts; usingCache = true; processData(cached.data); }
+      catch (e) { lastUpdated = 0; usingCache = false; allDays = []; try { localStorage.removeItem(CACHE_KEY); } catch (x) { /* blocked */ } }
+    }
     fetchForecast();
   } else openSettings();
   setInterval(() => { updateFreshness(); if (allDays.length && !document.hidden) renderAll(); }, 60000);

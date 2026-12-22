@@ -11,3 +11,7 @@ __pycache__/
 
 # Optional browser-test dependencies
 node_modules/
+
+# Starting settings for a host page (see README) can hold a real location: keep them out
+settings.json
+*.local.json

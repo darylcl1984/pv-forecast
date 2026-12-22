@@ -172,6 +172,8 @@ test('the page loads only its own files and allows no inline code', () => {
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
   assert.match(csp, /base-uri 'none'/);
   assert.match(csp, /form-action 'none'/);
+  assert.match(csp, /require-trusted-types-for 'script'; trusted-types sw/);
+  assert.match(csp, /img-src 'self';/);
   const connect = csp.match(/connect-src ([^;]+)/)[1].split(' ');
   assert.deepEqual(connect.sort(), ["'self'", 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://photon.komoot.io'].sort());
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
@@ -194,7 +196,7 @@ test('requests to other sites send no cookies or referrer', () => {
 async function presetWith({ content, origin = 'https://example.test', body = {}, ok = true }) {
   const fetched = [];
   const context = vm.createContext({
-    URL, location: { href: 'https://example.test/solar/', origin: 'https://example.test' },
+    URL, location: { href: 'https://example.test/solar/', origin: 'https://example.test', protocol: 'https:' },
     document: { querySelector: () => (content == null ? null : { content }) },
     fetch: async (url, options) => { fetched.push({ url: String(url), options }); return { ok, json: async () => body }; },
     Intl, Date, Math, JSON, Number, Object, Array, String,
@@ -213,6 +215,7 @@ test('a preset is read only from the same site, without sending it elsewhere', a
   const { result, fetched } = await presetWith({ content: 'settings.json', body: { lat: -37.81234, lon: 144.96789, systemKw: 13.2, loads: [{ kind: 'fixed', name: '<b>x</b>', kw: 1, hours: 2, from: 9, to: 17 }] } });
   assert.equal(fetched[0].url, 'https://example.test/solar/settings.json');
   assert.equal(fetched[0].options.credentials, 'same-origin');
+  assert.equal(fetched[0].options.mode, 'same-origin'); assert.equal(fetched[0].options.redirect, 'error');
   assert.equal(result.lat, -37.81); assert.equal(result.lon, 144.97); assert.equal(result.systemKw, 13.2);
   assert.equal(result.loads[0].name, '<b>x</b>', 'kept as text; the page shows it with textContent');
   assert.equal((await presetWith({ content: 'settings.json', body: { lat: 'x' } })).result, null);

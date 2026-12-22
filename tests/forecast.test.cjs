@@ -9,7 +9,7 @@ const source = readFileSync(join(__dirname, '../app.js'), 'utf8');
 const core = source.slice(0, source.indexOf('// ==== UI'));
 function environment() {
   const context = vm.createContext({ Date, Intl, URLSearchParams, Math, JSON, Number, Object, Array, String });
-  vm.runInContext(core + '\nconst cfg = sanitizedConfig({lat:-35.28,lon:149.13,systemKw:6.6,inverterKw:5,pr:.8,baseKw:.4,configured:true});', context);
+  vm.runInContext(core + '\nconst cfg = sanitizedConfig({lat:-33.87,lon:151.21,systemKw:6.6,inverterKw:5,pr:.8,baseKw:.4,configured:true});', context);
   return context;
 }
 const run = (code, context = environment()) => vm.runInContext(code, context);
@@ -40,7 +40,7 @@ test('several weather models give a range, and suffixed daily fields are read', 
   const days = run('buildDays(data,cfg)', c);
   assert.equal(days.length, 3);
   assert.equal(days[0].models, 3);
-  assert.equal(days[0].sunriseH, 5 + 52 / 60);
+  assert.equal(days[0].sunriseH, 5 + 41 / 60);
   assert.ok(days[0].totalKwh > 20);
   assert.ok(days[2].loKwh <= days[2].totalKwh && days[2].totalKwh <= days[2].hiKwh && days[2].hiKwh - days[2].loKwh > 1, 'a cloudy day has a spread');
   assert.ok(days[0].rows.every(r => r.lo <= r.kw && r.kw <= r.hi));
@@ -108,8 +108,8 @@ test('no best window on a dull day', () => {
   assert.equal(w.start, 8); assert.equal(w.end, 16);
 });
 test('saved settings are rounded to about 1 km and checked', () => {
-  const s = run('sanitizedConfig({lat:-35.280987,lon:149.130123,tilt:0,azimuth:0,systemKw:-5,forecastDays:2.5,pr:9,configured:true})');
-  assert.equal(s.lat, -35.28); assert.equal(s.lon, 149.13);
+  const s = run('sanitizedConfig({lat:-33.868765,lon:151.209876,tilt:0,azimuth:0,systemKw:-5,forecastDays:2.5,pr:9,configured:true})');
+  assert.equal(s.lat, -33.87); assert.equal(s.lon, 151.21);
   assert.equal(s.tilt, 0); assert.equal(s.azimuth, 0); assert.equal(s.systemKw, 6.6); assert.equal(s.forecastDays, 7); assert.equal(s.pr, .8);
   assert.equal(s.configured, true);
   assert.equal(run('sanitizedConfig({lat:91,lon:0,configured:true}).configured'), false);
@@ -130,6 +130,8 @@ test('invalid or incomplete forecasts are rejected', () => {
   assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T25:00"],global_tilted_irradiance:[10]},daily:{time:["2026-09-16"]}})'), /invalid times/);
   assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T10:00"],global_tilted_irradiance_best_match:["<img>"]},daily:{time:["2026-09-16"]}})'), /invalid output/);
   assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T10:00"],cloud_cover:[1]},daily:{time:["2026-09-16"]}})'), /unexpected/);
+  assert.throws(() => run('validateForecast({hourly:{time:["2026-13-45T10:00"],global_tilted_irradiance:[1]},daily:{time:["2026-13-45"]}})'), /invalid times/);
+  assert.throws(() => run('validateForecast({utc_offset_seconds:1e15,hourly:{time:["2026-09-16T10:00"],global_tilted_irradiance:[1]},daily:{time:["2026-09-16"]}})'), /time zone/);
 });
 test('a tuned ratio needs three logged days made with the same ratio', () => {
   const c = environment();

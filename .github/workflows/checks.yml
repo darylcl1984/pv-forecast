@@ -32,11 +32,11 @@ jobs:
       - name: Unit and security checks
         run: node --test tests/*.test.cjs
 
-      # The runner's own Chrome opens the page, so no browser is downloaded. Playwright is
-      # pinned and installed without running any package scripts.
+      # The runner's own Chrome opens the page, so no browser is downloaded. Playwright comes
+      # from package-lock.json, checked against its hashes, without running any package scripts.
       - name: Browser checks
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.63.0
+          npm ci --ignore-scripts --no-audit --no-fund
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/mobile.browser.cjs
