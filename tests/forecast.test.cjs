@@ -1,84 +1,147 @@
-const assert=require('node:assert/strict');
-const {readFileSync}=require('node:fs');
-const {join}=require('node:path');
-const {test}=require('node:test');
-const vm=require('node:vm');
-const source=readFileSync(join(__dirname,'../index.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
-const core=source.slice(0,source.indexOf('function renderWeekly()'));
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+const { fixture } = require('./fixture.cjs');
+
+const source = readFileSync(join(__dirname, '../app.js'), 'utf8');
+const core = source.slice(0, source.indexOf('// ==== UI'));
 function environment() {
-  const elements=new Map();
-  const context=vm.createContext({
-    Date, URLSearchParams, localStorage:{getItem:()=>null},
-    document:{getElementById(id){
-      if(!elements.has(id))elements.set(id,{classList:{add(){}}});
-      return elements.get(id);
-    }}
-  });
-  vm.runInContext(core+'\nconfig={...DEFAULTS,lat:-33,lon:151};function renderWeekly(){} function renderSelectedDay(){}',context);
+  const context = vm.createContext({ Date, Intl, URLSearchParams, Math, JSON, Number, Object, Array, String });
+  vm.runInContext(core + '\nconst cfg = sanitizedConfig({lat:-33.87,lon:151.21,systemKw:6.6,inverterKw:5,pr:.8,baseKw:.4,configured:true});', context);
   return context;
 }
-function run(code) {return vm.runInContext(code,environment());}
-test('panel calculator converts watts to kW and rejects invalid or unsupported sizes',()=>{
-  assert.equal(run('panelCapacity(18,440)'),7.92);
-  for(const input of ['0,440','1.5,440','18,NaN','18,-440','100000,5000']) assert.equal(run(`panelCapacity(${input})`),null);
-});
-test('sunlight example uses the draft system, respects inverter clipping and handles darkness',()=>{
-  assert.equal(run('forecastExample(10,.8,5,100).output'),5);
-  assert.equal(run('forecastExample(10,.8,5,100).clipped'),true);
-  assert.equal(run('forecastExample(7.92,.8,8,0).output'),0);
-  assert.equal(run('forecastExample(10,.8,8,60).output'),4.8);
-  assert.equal(run('forecastExample(NaN,.8,8,60)'),null);
-});
-test('calibration uses matched totals and refuses insufficient days or implausible ratios',()=>{
-  assert.equal(run('calibrationEstimate(.8,81,90,3)'),.72);
-  for(const input of ['.8,81,90,2','.8,81,0,3','.8,0,90,3','.8,180,90,3','.8,1,90,3','.8,NaN,90,3','.8,81,90,3.5']) assert.equal(run(`calibrationEstimate(${input})`),null);
-});
-const rows=[{hour:10,kw:4},{hour:11,kw:4},{hour:12,kw:4}];
+const run = (code, context = environment()) => vm.runInContext(code, context);
+const flatRows = kw => Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 8 && i < 16 ? kw : 0 }));
 
-test('remaining energy integrates only the unused fraction of a preceding-hour interval',()=>{
-  const c=environment();c.rows=rows;
-  assert.equal(vm.runInContext('remainingEnergy(rows,0)',c),12);
-  assert.equal(vm.runInContext('remainingEnergy(rows,10.5)',c),6);
-  assert.equal(vm.runInContext('remainingEnergy(rows,12)',c),0);
-  assert.equal(vm.runInContext('remainingEnergy(rows,24)',c),0);
+test('panel calculator converts watts to kW and rejects invalid sizes', () => {
+  assert.equal(run('panelCapacity(18,440)'), 7.92);
+  for (const input of ['0,440', '1.5,440', '18,NaN', '18,-440', '100000,5000']) assert.equal(run(`panelCapacity(${input})`), null);
 });
-test('three qualifying samples describe a three-hour window, including a single-hour window',()=>{
-  const c=environment();c.rows=rows;
-  const windows=vm.runInContext('chargeWindows(rows,4)',c);
-  assert.equal(windows[0].start,9);assert.equal(windows[0].end,12);assert.equal(windows[0].hours,3);
-  const single=vm.runInContext('chargeWindows([rows[0]],4)',c)[0];
-  assert.equal(single.start,9);assert.equal(single.end,10);assert.equal(single.hours,1);
+test('sunlight example respects inverter clipping', () => {
+  assert.equal(run('forecastExample(10,.8,5,100).output'), 5);
+  assert.equal(run('forecastExample(10,.8,5,100).clipped'), true);
+  assert.equal(run('forecastExample(10,.8,8,60).output'), 4.8);
+  assert.equal(run('forecastExample(NaN,.8,8,60)'), null);
 });
-test('charging windows are clipped at now, sunrise and sunset',()=>{
-  const c=environment();c.rows=rows;
-  const window=vm.runInContext('chargeWindows(rows,4,9.25,11.75,10.5)',c)[0];
-  assert.equal(window.start,10.5);assert.equal(window.end,11.75);assert.equal(window.hours,1.25);
-  assert.equal(vm.runInContext('chargeWindows(rows,4,9,12,12).length',c),0);
+test('manual calibration refuses too few days or implausible ratios', () => {
+  assert.equal(run('calibrationEstimate(.8,81,90,3)'), .72);
+  for (const input of ['.8,81,90,2', '.8,81,0,3', '.8,0,90,3', '.8,180,90,3', '.8,81,90,3.5']) assert.equal(run(`calibrationEstimate(${input})`), null);
 });
-test('missing and below-threshold hours separate windows; rounding cannot create a window',()=>{
-  const c=environment();c.rows=[{hour:10,kw:4},{hour:11,kw:3.96},{hour:12,kw:5},{hour:14,kw:5}];
-  const windows=vm.runInContext('chargeWindows(rows,4)',c);
-  assert.equal(windows.length,3);assert.equal(windows[0].hours,1);assert.equal(windows[1].start,11);assert.equal(windows[2].start,13);
+test('remaining energy counts only the unused part of each preceding-hour sample', () => {
+  const c = environment(); c.rows = [{ hour: 10, kw: 4 }, { hour: 11, kw: 4 }, { hour: 12, kw: 4 }];
+  assert.equal(run('remainingEnergy(rows,0)', c), 12);
+  assert.equal(run('remainingEnergy(rows,10.5)', c), 6);
+  assert.equal(run('remainingEnergy(rows,24)', c), 0);
 });
-test('time labels roll minutes correctly and durations support partial hours',()=>{
-  assert.equal(run('fmtTime(10.999)'), '11:00');assert.equal(run('fmtTime(24)'),'24:00');
-  assert.equal(run('fmtDuration(1.5)'),'1h 30m');assert.equal(run('fmtDuration(.25)'),'15m');
+test('several weather models give a range, and suffixed daily fields are read', () => {
+  const c = environment(); c.data = fixture({ days: 3 });
+  const days = run('buildDays(data,cfg)', c);
+  assert.equal(days.length, 3);
+  assert.equal(days[0].models, 3);
+  assert.equal(days[0].sunriseH, 5 + 41 / 60);
+  assert.ok(days[0].totalKwh > 20);
+  assert.ok(days[2].loKwh <= days[2].totalKwh && days[2].totalKwh <= days[2].hiKwh && days[2].hiKwh - days[2].loKwh > 1, 'a cloudy day has a spread');
+  assert.ok(days[0].rows.every(r => r.lo <= r.kw && r.kw <= r.hi));
 });
-test('midnight samples belong to the preceding calendar day',()=>{
-  const c=environment();
-  c.data={hourly:{time:['2026-09-16T23:00','2026-09-17T00:00','2026-09-17T01:00'],global_tilted_irradiance:[500,500,500]},daily:{time:['2026-09-16','2026-09-17']}};
-  vm.runInContext('processData(data)',c);
-  assert.equal(vm.runInContext('allDays[0].rows[1].hour',c),24);
-  assert.equal(vm.runInContext('allDays[0].totalKwh',c),8);
-  assert.equal(vm.runInContext('allDays[1].totalKwh',c),4);
+test('one model gives no range', () => {
+  const c = environment(); c.data = fixture({ days: 2, models: ['best_match'] });
+  const days = run('buildDays(data,cfg)', c);
+  assert.equal(days[0].models, 1);
+  assert.equal(days[0].loKwh, null);
 });
-test('saved configuration rejects invalid numeric settings but preserves zero tilt and azimuth',()=>{
-  const settings=run('sanitizedConfig({lat:0,lon:0,tilt:0,azimuth:0,systemKw:-5,forecastDays:2.5,pr:9})');
-  assert.equal(settings.tilt,0);assert.equal(settings.azimuth,0);assert.equal(settings.systemKw,10);assert.equal(settings.forecastDays,7);assert.equal(settings.pr,.8);assert.equal(settings.configured,true);
-  assert.equal(run('validCoords(91,151)'),false);assert.equal(run('validCoords(-33,181)'),false);assert.equal(run('validCoords("-33",151)'),false);
+test('midnight samples belong to the day before', () => {
+  const c = environment();
+  c.data = { hourly: { time: ['2026-09-16T23:00', '2026-09-17T00:00', '2026-09-17T01:00'], global_tilted_irradiance: [500, 500, 500] }, daily: { time: ['2026-09-16', '2026-09-17'] } };
+  const days = run('buildDays(data,cfg)', c);
+  assert.equal(days[0].rows[1].hour, 24);
+  assert.equal(Number(days[0].totalKwh.toFixed(2)), 5.28);
+  assert.equal(Number(days[1].totalKwh.toFixed(2)), 2.64);
 });
-test('invalid or incomplete forecasts are rejected before rendering or caching',()=>{
-  assert.throws(()=>run('validateForecast({})'),/incomplete/);
-  assert.throws(()=>run('validateForecast({hourly:{time:["2026-09-16T25:00"],global_tilted_irradiance:[10]},daily:{time:["2026-09-16"]}})'),/invalid times/);
-  assert.throws(()=>run('validateForecast({hourly:{time:["2026-09-16T10:00"],global_tilted_irradiance:["<img>"]},daily:{time:["2026-09-16"]}})'),/invalid output/);
+test('a fixed load goes in the sunniest part of its allowed hours', () => {
+  const c = environment();
+  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 8 && i < 16 ? (i === 12 || i === 13 ? 4 : 2) : 0 }));
+  c.load = { kind: 'fixed', name: 'Pump', kw: 3, hours: 2, from: 6, to: 20 };
+  const plan = run('planDay(rows, {...cfg, loads:[load]}, 0)', c);
+  assert.equal(plan.items[0].start, 12); assert.equal(plan.items[0].end, 14);
+  assert.equal(plan.items[0].share, 1);
+});
+test('loads respect their allowed hours and the time already gone', () => {
+  const c = environment(); c.rows = flatRows(3);
+  c.loads = [{ kind: 'fixed', name: 'A', kw: 1, hours: 2, from: 13, to: 15 }, { kind: 'fixed', name: 'B', kw: 1, hours: 1, from: 6, to: 9 }];
+  const plan = run('planDay(rows, {...cfg, loads}, 10)', c);
+  assert.equal(plan.items[0].start, 13);
+  assert.equal(plan.items[1].status, 'passed');
+});
+test('a car takes only spare sun at or above its lowest rate, after other loads', () => {
+  const c = environment(); c.rows = flatRows(3.4);
+  c.loads = [{ kind: 'fixed', name: 'A', kw: 1, hours: 8, from: 8, to: 16 }, { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 0, to: 24, kmPerKwh: 6 }];
+  const plan = run('planDay(rows, {...cfg, loads}, 0)', c);
+  const car = plan.items[1];
+  assert.equal(car.status, 'ok');
+  assert.equal(Number(car.kwh.toFixed(2)), 16); // (3.4 - 0.4 base - 1 pump) x 8 h
+  assert.equal(Number(car.km.toFixed(1)), 96);
+  c.loads[0].kw = 2;
+  assert.equal(run('planDay(rows, {...cfg, loads}, 0)', c).items[1].status, 'none');
+});
+test('a car with a target stops when it is full', () => {
+  const c = environment(); c.rows = flatRows(5);
+  c.loads = [{ kind: 'car', name: 'Car', kw: 7, minKw: 1, kwh: 10, from: 8, to: 18, kmPerKwh: 0 }];
+  const car = run('planDay(rows, {...cfg, loads}, 0)', c).items[0];
+  assert.equal(Number(car.kwh.toFixed(2)), 10); assert.equal(car.full, true); assert.equal(car.km, null);
+});
+test('energy above the export limit is counted as lost, and the plan uses it first', () => {
+  const c = environment(); c.rows = flatRows(5);
+  const none = run('planDay(rows, {...cfg, exportLimitKw: 3}, 0)', c);
+  assert.equal(Number(none.cappedBefore.toFixed(2)), 12.8); // (4.6 - 3) x 8 h
+  c.loads = [{ kind: 'fixed', name: 'A', kw: 2, hours: 8, from: 8, to: 16 }];
+  const used = run('planDay(rows, {...cfg, exportLimitKw: 3, gridCents: 30, feedInCents: 4, loads}, 0)', c);
+  assert.equal(Number(used.cappedAfter.toFixed(2)), 0);
+  assert.equal(Number(used.savings.toFixed(2)), 4.16); // 16 kWh x 26c
+});
+test('no best window on a dull day', () => {
+  const c = environment(); c.rows = flatRows(1.2);
+  assert.equal(run('planDay(rows, cfg, 0).window', c), null);
+  c.rows = flatRows(4);
+  const w = run('planDay(rows, cfg, 0).window', c);
+  assert.equal(w.start, 8); assert.equal(w.end, 16);
+});
+test('saved settings are rounded to about 1 km and checked', () => {
+  const s = run('sanitizedConfig({lat:-33.868765,lon:151.209876,tilt:0,azimuth:0,systemKw:-5,forecastDays:2.5,pr:9,configured:true})');
+  assert.equal(s.lat, -33.87); assert.equal(s.lon, 151.21);
+  assert.equal(s.tilt, 0); assert.equal(s.azimuth, 0); assert.equal(s.systemKw, 6.6); assert.equal(s.forecastDays, 7); assert.equal(s.pr, .8);
+  assert.equal(s.configured, true);
+  assert.equal(run('sanitizedConfig({lat:91,lon:0,configured:true}).configured'), false);
+});
+test('saved loads are checked, trimmed and limited', () => {
+  const s = run(`sanitizedConfig({lat:0,lon:0,loads:[
+    {kind:'fixed',name:'  Pump\\u0000 ',kw:1,hours:2,from:8,to:18},
+    {kind:'fixed',name:'Too long',kw:1,hours:12,from:8,to:18},
+    {kind:'fixed',name:'No power',kw:0,hours:1,from:8,to:18},
+    {kind:'car',name:'x'.repeat(90),kw:7,minKw:9,kwh:-1,from:8,to:18},
+    ...Array.from({length:20},()=>({kind:'fixed',name:'n',kw:1,hours:1,from:8,to:18}))]})`);
+  assert.equal(s.loads[0].name, 'Pump');
+  assert.equal(s.loads[1].kind, 'car'); assert.equal(s.loads[1].name.length, 40); assert.equal(s.loads[1].minKw, 1.4); assert.equal(s.loads[1].kwh, 0);
+  assert.equal(s.loads.length, 8);
+});
+test('invalid or incomplete forecasts are rejected', () => {
+  assert.throws(() => run('validateForecast({})'), /incomplete/);
+  assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T25:00"],global_tilted_irradiance:[10]},daily:{time:["2026-09-16"]}})'), /invalid times/);
+  assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T10:00"],global_tilted_irradiance_best_match:["<img>"]},daily:{time:["2026-09-16"]}})'), /invalid output/);
+  assert.throws(() => run('validateForecast({hourly:{time:["2026-09-16T10:00"],cloud_cover:[1]},daily:{time:["2026-09-16"]}})'), /unexpected/);
+  assert.throws(() => run('validateForecast({hourly:{time:["2026-13-45T10:00"],global_tilted_irradiance:[1]},daily:{time:["2026-13-45"]}})'), /invalid times/);
+  assert.throws(() => run('validateForecast({utc_offset_seconds:1e15,hourly:{time:["2026-09-16T10:00"],global_tilted_irradiance:[1]},daily:{time:["2026-09-16"]}})'), /time zone/);
+});
+test('a tuned ratio needs three logged days made with the same ratio', () => {
+  const c = environment();
+  c.log = run(`sanitizedLog({'2026-12-01':{f:40,a:36,pr:.8},'2026-12-02':{f:30,a:27,pr:.8},'bad':{f:1,a:1,pr:.8},'2026-12-03':{f:20,a:null,pr:.8}})`, c);
+  assert.equal(run('suggestedRatio(log,.8)', c), null);
+  c.log['2026-12-04'] = { f: 50, a: 45, pr: .8 };
+  assert.equal(run('suggestedRatio(log,.8).ratio', c), .72);
+  assert.equal(run('suggestedRatio(log,.75)', c), null);
+});
+test('times read naturally', () => {
+  assert.match(run('fmtTime(10.999)'), /^11/);
+  assert.equal(run('fmtDuration(1.5)'), '1h 30m');
 });

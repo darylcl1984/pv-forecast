@@ -1,0 +1,23 @@
+{
+  "name": "pv-forecast",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Solar forecast PWA: one HTML page, its own script and styles, no dependencies.",
+  "license": "MIT",
+  "files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "manifest.json",
+    "sw.js",
+    "icons/",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "node tests/mobile.browser.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

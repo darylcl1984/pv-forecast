@@ -1,13 +1,12 @@
-// v10 — 2026-09-16
+// v11 — 2026-12-22. The app loads nothing from other sites, so only its own files are cached.
 // CacheStorage is shared by every app on an origin, including GitHub Pages.
 const CACHE_PREFIX = `solar-forecast:${self.registration.scope}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
-const CHART_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
-const CHART_INTEGRITY = 'sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD';
-
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const SHELL_ASSETS = [
   './',
   './index.html',
+  './app.js',
+  './app.css',
   './manifest.json',
   './icons/icon-48.png',
   './icons/icon-72.png',
@@ -19,26 +18,15 @@ const SHELL_ASSETS = [
   './icons/icon-maskable-512.png'
 ].map(path => new URL(path, self.registration.scope).href);
 
-const CDN_ASSETS = [
-  CHART_URL,
-  'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap'
-];
-const STATIC_ASSETS = new Set([...SHELL_ASSETS, ...CDN_ASSETS]);
-const DOCUMENT_ASSETS = new Set(SHELL_ASSETS.slice(0, 2));
-
-function assetRequest(request) {
-  const url = typeof request === 'string' ? request : request.url;
-  // Verify executable bytes before precaching as well as on runtime fetches.
-  return url === CHART_URL
-    ? new Request(request, { integrity: CHART_INTEGRITY, mode: 'cors', credentials: 'omit' })
-    : request;
-}
+const STATIC_ASSETS = new Set(SHELL_ASSETS);
+// The page, script and styles are network-first so an update never mixes old and new files.
+const DOCUMENT_ASSETS = new Set(SHELL_ASSETS.slice(0, 4));
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => Promise.allSettled(
-        [...SHELL_ASSETS, ...CDN_ASSETS].map(url => cache.add(assetRequest(url)))
+        SHELL_ASSETS.map(url => cache.add(url))
       ))
       .then(() => self.skipWaiting())
   );
@@ -71,10 +59,8 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  const isFont = url.protocol === 'https:' && url.hostname === 'fonts.gstatic.com'
-    && request.destination === 'font';
   // APIs, unrelated pages and unknown URLs must never enter the offline cache.
-  if (!STATIC_ASSETS.has(url.href) && !isFont) return;
+  if (!STATIC_ASSETS.has(url.href)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -91,6 +77,6 @@ self.addEventListener('fetch', event => {
 
     const cached = await cache.match(request);
     if (cached) return cached;
-    return storeResponse(cache, request, await fetch(assetRequest(request)));
+    return storeResponse(cache, request, await fetch(request));
   })());
 });
