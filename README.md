@@ -29,6 +29,7 @@ Most solar forecast tools are locked inside inverter apps, need a subscription, 
 ## Privacy and security
 
 - Settings, cached forecasts and the daily log stay in your browser's local storage. Nothing is sent anywhere except the forecast and place-search requests below.
+- **Start-up surge:** an item can draw more when it starts (Start-up kW and Start-up hours), like an air conditioner. The plan suggests a switch-on time when spare sun covers that start, and says when it can't.
 - **Backup** in Setup saves your setup and daily log to a file on your device and loads it back, so clearing the browser or changing phones doesn't lose them. The file never leaves your device unless you move it.
 - Your location is kept to two decimal places (about 1 km), from search or from "Use my location". Older saved locations are rounded the next time the app opens. Place search looks for suburbs and towns, not street addresses.
 - The page loads only its own files: no third-party scripts, fonts or styles. A Content-Security-Policy allows scripts and styles from the app itself, network requests only to Open-Meteo and Photon, and (with Trusted Types) no HTML or script URLs built from strings. Requests to those services carry no cookies and no referrer, though browsers still send the page's site name as `Origin`.

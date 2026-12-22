@@ -26,6 +26,7 @@ const LOAD_PRESETS = [
   { label: 'Washing machine', load: { kind: 'fixed', name: 'Washing machine', kw: 1, hours: 1.5, from: 8, to: 18 } },
   { label: 'Dryer', load: { kind: 'fixed', name: 'Dryer', kw: 2.5, hours: 1.5, from: 9, to: 18 } },
   { label: 'Car charger', load: { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 8, to: 18, kmPerKwh: 6 } },
+  { label: 'Air conditioner', load: { kind: 'fixed', name: 'Air conditioner', kw: 2, hours: 3, from: 11, to: 17, startKw: 5, startHours: 0.5 } },
   { label: 'Something else', load: { kind: 'fixed', name: 'Appliance', kw: 1, hours: 1, from: 9, to: 17 } },
 ];
 
@@ -59,7 +60,10 @@ function sanitizedLoad(value) {
   }
   const hours = inRange(value.hours, 0.25, 24) ? value.hours : null;
   if (hours === null || hours > to - from) return null;
-  return { kind, name, kw, hours, from, to };
+  // An optional start-up surge: startKw for the first startHours, then kw (a heat pump or air conditioner).
+  const startKw = inRange(value.startKw, 0, 100) && value.startKw > kw ? value.startKw : 0;
+  const startHours = startKw && inRange(value.startHours, 0.25, hours) ? Math.round(value.startHours * 4) / 4 : 0;
+  return startKw && startHours ? { kind, name, kw, hours, from, to, startKw, startHours } : { kind, name, kw, hours, from, to };
 }
 function sanitizedConfig(value) {
   const result = { ...DEFAULTS, loads: [] };
@@ -211,15 +215,26 @@ function planDay(rows, cfg, fromHour = 0) {
     if (load.kind === 'car') return;
     const dur = Math.round(load.hours * 4), first = Math.max(Math.ceil(load.from * 4), Math.ceil(fromHour * 4)), last = Math.floor(load.to * 4) - dur;
     if (last < first) { items.push({ load, index, status: Math.floor(load.to * 4) <= Math.ceil(fromHour * 4) ? 'passed' : 'short' }); return; }
+    // Power in each quarter-hour of the run: a start-up surge first, if it has one.
+    const surge = load.startKw > load.kw ? Math.min(dur, Math.round((load.startHours || 0) * 4)) : 0;
+    const power = k => (k < surge ? load.startKw : load.kw);
     let bestStart = first, bestCover = -1;
     for (let s = first; s <= last; s++) {
       let cover = 0;
-      for (let i = s; i < s + dur; i++) cover += Math.min(load.kw, spare[i]);
+      for (let k = 0; k < dur; k++) cover += Math.min(power(k), spare[s + k]);
       if (cover > bestCover + 1e-9) { bestCover = cover; bestStart = s; }
     }
-    for (let i = bestStart; i < bestStart + dur; i++) spare[i] -= Math.min(load.kw, spare[i]);
-    const kwh = load.kw * load.hours, solarKwh = bestCover / 4;
-    items.push({ load, index, status: 'ok', start: bestStart / 4, end: (bestStart + dur) / 4, kwh, solarKwh, share: kwh > 0 ? solarKwh / kwh : 0 });
+    let surgeCover = 0;
+    for (let k = 0; k < dur; k++) {
+      const used = Math.min(power(k), spare[bestStart + k]);
+      if (k < surge) surgeCover += used;
+      spare[bestStart + k] -= used;
+    }
+    let kwh = 0;
+    for (let k = 0; k < dur; k++) kwh += power(k) / 4;
+    const solarKwh = bestCover / 4;
+    items.push({ load, index, status: 'ok', start: bestStart / 4, end: (bestStart + dur) / 4, kwh, solarKwh, share: kwh > 0 ? solarKwh / kwh : 0,
+      surgeShare: surge ? surgeCover / (surge * load.startKw) : null });
   });
   loads.forEach((load, index) => {
     if (load.kind !== 'car') return;
@@ -579,6 +594,12 @@ function renderPlan(day, plan, past) {
     else if (it.load.kind === 'car') {
       detail = `${fmtSpan(it.start, it.end)} · about ${fmtKwh(it.kwh)} kWh${it.km ? `, ${Math.round(it.km / 5) * 5} km` : ''}`;
       badge = 'all solar'; tone = 'green';
+    } else if (it.surgeShare !== null) {
+      detail = `Switch on ${fmtTime(it.start)} · ${it.load.startKw} kW for ${fmtDuration(it.load.startHours)}, then ${it.load.kw} kW until ${fmtTime(it.end)}`;
+      if (it.share < 0.5) detail += '. Not enough sun today: it will mostly run from the grid';
+      else if (it.surgeShare < 0.9) detail += '. Its start-up will partly draw from the grid';
+      const pct = Math.round(it.share * 100);
+      badge = pct >= 99 ? 'all solar' : `${pct}% solar`; tone = pct >= 99 ? 'green' : pct >= 50 ? 'amber' : 'grey';
     } else {
       detail = `${fmtSpan(it.start, it.end)} · ${it.load.kw} kW`;
       const pct = Math.round(it.share * 100);
@@ -837,7 +858,9 @@ function loadCard(load, index, count) {
     grid.append(numberField('Most kW', load.kw, 0.05, 100, 'kw', 'Your charger.'), numberField('Least kW', load.minKw, 0, 100, 'minKw', 'Lowest charge rate.'),
       numberField('kWh wanted', load.kwh, 0, 500, 'kwh', '0 = as much as the sun allows.'), numberField('km per kWh', load.kmPerKwh, 0, 20, 'kmPerKwh', '0 hides km.'));
   } else {
-    grid.append(numberField('kW', load.kw, 0.05, 100, 'kw'), numberField('Hours', load.hours, 0.25, 24, 'hours'));
+    grid.append(numberField('kW', load.kw, 0.05, 100, 'kw'), numberField('Hours', load.hours, 0.25, 24, 'hours'),
+      numberField('Start-up kW', load.startKw || 0, 0, 100, 'startKw', 'Higher draw when it starts. 0 = none.'),
+      numberField('Start-up hours', load.startHours || 0, 0, 24, 'startHours', 'How long that lasts, e.g. 0.5.'));
   }
   grid.append(hourField('Not before', load.from, 'from'), hourField('Done by', load.to, 'to'));
   card.append(top, grid);

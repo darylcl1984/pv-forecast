@@ -145,3 +145,31 @@ test('times read naturally', () => {
   assert.match(run('fmtTime(10.999)'), /^11/);
   assert.equal(run('fmtDuration(1.5)'), '1h 30m');
 });
+
+test('a start-up surge is placed where spare sun covers it, and others fit around it', () => {
+  const c = environment();
+  // Spare sun peaks at 9.6 kW from 11 am to 2 pm and is 2.6 kW either side.
+  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 11 && i < 14 ? 10 : i >= 8 && i < 17 ? 3 : 0 }));
+  const ac = { kind: 'fixed', name: 'AC', kw: 2.5, hours: 3, from: 9, to: 17, startKw: 7, startHours: 0.5 };
+  const dish = { kind: 'fixed', name: 'Dishwasher', kw: 2, hours: 1, from: 9, to: 17 };
+  c.loads = run(`[${JSON.stringify(ac)}, ${JSON.stringify(dish)}].map(sanitizedLoad)`, c);
+  assert.equal(c.loads[0].startKw, 7);
+  const plan = run('planDay(rows, {...cfg, loads}, 0)', c);
+  const [a, d] = plan.items;
+  assert.ok(a.start >= 11 && a.start <= 11.5, `surge starts in the sunniest hours, not ${a.start}`);
+  assert.equal(a.surgeShare, 1);
+  assert.equal(a.kwh, 7 * 0.5 + 2.5 * 2.5);
+  assert.ok(d.share > 0.99, 'the dishwasher still gets full sun around it');
+  // A dull day: the surge can't be covered
+  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 9 && i < 16 ? 1.5 : 0 }));
+  const dull = run('planDay(rows, {...cfg, loads}, 0)', c).items[0];
+  assert.ok(dull.share < 0.5 && dull.surgeShare < 0.2);
+});
+
+test('a start-up surge is kept only when it is higher than the running draw and fits the run', () => {
+  const base = { kind: 'fixed', name: 'AC', kw: 2, hours: 2, from: 9, to: 17 };
+  const clean = v => JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify({ ...base, ...v })})`)));
+  assert.deepEqual(clean({ startKw: 7, startHours: 0.4 }), { ...base, startKw: 7, startHours: 0.5 });
+  for (const v of [{ startKw: 1.5, startHours: 0.5 }, { startKw: 7, startHours: 3 }, { startKw: 7, startHours: 0 }, { startKw: 500, startHours: 0.5 }, { startKw: '7', startHours: 0.5 }])
+    assert.deepEqual(clean(v), base, JSON.stringify(v));
+});
