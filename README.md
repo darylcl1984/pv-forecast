@@ -107,7 +107,7 @@ The script produces per-day and overall PR statistics, identifies clipped hours 
 
 `node --test tests/*.test.cjs` (Node.js 22 or newer, no packages) covers the forecast arithmetic, the plan, settings checks, multi-model parsing, the daily log, the page's security policy, untrusted labels and the service worker.
 
-`node tests/mobile.browser.cjs` opens the app in Chromium with sample weather data on a phone, in dark mode and on a desktop, and checks the plan, the chart, the setup sheet, that nothing loads from other sites and that nothing breaks the security policy. Install Playwright first (`npm install --no-save --package-lock=false playwright`), or point `CHROMIUM_PATH` at a Chromium. Screenshots go to a temporary folder, or `SCREENSHOT_DIR`. Both run on every pull request (`.github/workflows/checks.yml`).
+`node tests/mobile.browser.cjs` opens the app in Chromium with sample weather data on a phone, in dark mode and on a desktop, and checks the plan, the chart, the setup sheet, that nothing loads from other sites and that nothing breaks the security policy. Install Playwright first (`npm install --no-save --package-lock=false playwright`), or point `CHROMIUM_PATH` at a Chromium. Screenshots go to a temporary folder, or `SCREENSHOT_DIR`. Both run on every push and pull request (`.github/workflows/checks.yml`).
 
 The optional calibration script imports `pandas` and `requests` from your Python environment. This repository does not pin those versions, so audit the environment where you run that script separately.
 

@@ -1,18 +1,17 @@
-# Runs the unit, security and browser checks on every pull request and push to main.
+# Runs the unit, security and browser checks on every push and pull request.
 # No secrets, nothing is deployed, and the token can only read. GitHub Pages publishes main.
 name: Checks
 
 on:
   pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
