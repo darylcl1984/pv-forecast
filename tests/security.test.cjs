@@ -8,7 +8,7 @@ const app = readFileSync(join(__dirname, '../app.js'), 'utf8');
 const css = readFileSync(join(__dirname, '../app.css'), 'utf8');
 const workerSource = readFileSync(join(__dirname, '../sw.js'), 'utf8');
 const scope = 'https://example.test/pv-forecast/';
-const cacheName = `solar-forecast:${scope}:v12`;
+const cacheName = `solar-forecast:${scope}:v13`;
 
 // Reject markup sinks in the real autocomplete renderer. Only DOM-created
 // elements and text assignments may handle attacker-controlled place labels.

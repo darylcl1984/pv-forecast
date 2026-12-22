@@ -215,6 +215,28 @@ function watch(page) {
     assert.deepEqual(deskProblems, []);
     await desk.context.close();
 
+    // A load with a start-up surge gets a switch-on time
+    const surgeConfig = { ...config, loads: [{ kind: 'fixed', name: 'Air conditioner', kw: 2.5, hours: 3, from: 9, to: 17, startKw: 7, startHours: 0.5 }] };
+    const surge = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, surgeConfig);
+    const surgePage = await surge.context.newPage();
+    const surgeProblems = watch(surgePage);
+    await surgePage.goto(url);
+    await surgePage.locator('.plan-item').first().waitFor();
+    assert.match(await surgePage.locator('.plan-detail').first().textContent(), /^Switch on .+ · 7 kW for 30m, then 2\.5 kW until /);
+    await surgePage.locator('#headerGear').click();
+    assert.equal(await surgePage.locator('.load-card input[data-key="startKw"]').inputValue(), '7');
+    await surgePage.locator('.load-card input[data-key="startHours"]').fill('5');
+    await surgePage.locator('#applyBtn').click();
+    assert.match(await surgePage.locator('#settingsError').textContent(), /Start-up kW must be more than kW/);
+    await surgePage.locator('.load-card input[data-key="startHours"]').fill('0.5');
+    await surgePage.locator('#applyBtn').click();
+    await surgePage.locator('#configPanel').waitFor({ state: 'hidden' });
+    const surgeSaved = await surgePage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).loads[0]);
+    assert.equal(surgeSaved.startKw, 7); assert.equal(surgeSaved.startHours, 0.5);
+    await surgePage.screenshot({ path: path.join(screenshotDir, 'phone-surge.png'), fullPage: true });
+    assert.deepEqual(surgeProblems, []);
+    await surge.context.close();
+
     // A load name with markup in it stays text
     const hostile = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, attackConfig);
     const hostilePage = await hostile.context.newPage();

@@ -4,6 +4,15 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [2.2.0] — 2026-12-22
+
+### Added
+- A start-up surge for an item: a higher kW for its first part, then its running kW, for heat pumps and air conditioners that start hard. The plan places it where spare sun covers the start-up, shows a switch-on time, and says plainly when the start-up or the whole run will draw from the grid. Other items fit around it.
+- An Air conditioner preset (5 kW for 30 minutes, then 2 kW).
+
+### Changed
+- An item's kWh and % solar now count the whole quarter hours it actually runs, so an item of 1.1 hours is counted as the 1 hour the plan gives it.
+
 ## [2.1.0] — 2026-12-22
 
 ### Added
