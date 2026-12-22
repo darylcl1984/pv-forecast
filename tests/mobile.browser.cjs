@@ -170,8 +170,10 @@ function watch(page) {
       localStorage.setItem('solar-forecast-cache', JSON.stringify({ ts: 1, key, data: { utc_offset_seconds: 1e15, hourly: { time: ['2026-12-23T10:00'], global_tilted_irradiance: [5] }, daily: { time: ['2026-12-23'] } } }));
     });
     const damagedPage = await damaged.context.newPage();
+    const damagedProblems = watch(damagedPage);
     await damagedPage.goto(url);
     await damagedPage.locator('.plan-item').first().waitFor();
+    assert.deepEqual(damagedProblems, []);
     await damaged.context.close();
 
     // First run with nothing saved opens setup

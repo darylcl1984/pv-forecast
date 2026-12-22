@@ -459,7 +459,8 @@ function renderChart(day, plan, isToday, now) {
   if (plan.window) root.append(svg('rect', { class: 'c-window', x: x(plan.window.start), y: top, width: Math.max(1, x(plan.window.end) - x(plan.window.start)), height: bottom - top }));
   const raw = maxKw / 5, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
-  for (let k = step; k < maxKw; k += step) {
+  for (let i = 1; i * step < maxKw; i++) {
+    const k = Number((i * step).toFixed(2));
     root.append(svg('line', { class: 'c-grid', x1: 0, x2: W, y1: y(k), y2: y(k) }));
     const t = svg('text', { class: 'c-text', x: W - 2, y: y(k) - 4, 'text-anchor': 'end' }); t.textContent = `${k} kW`; root.append(t);
   }
@@ -677,8 +678,12 @@ async function fetchForecast() {
   } catch (e) {
     if (gen !== forecastGen) return;
     const cached = getCachedData(settings);
+    let shown = false;
     if (cached) {
-      usingCache = true; refreshFailed = false; lastUpdated = cached.ts; processData(cached.data);
+      try { usingCache = true; refreshFailed = false; lastUpdated = cached.ts; processData(cached.data); shown = true; }
+      catch (x) { usingCache = false; lastUpdated = 0; allDays = []; try { localStorage.removeItem(CACHE_KEY); } catch (y) { /* blocked */ } }
+    }
+    if (shown) {
       if (Date.now() - cached.ts > CACHE_TTL_MS) { $('errorMsg').textContent = 'Showing an older forecast. Refresh when you are back online.'; $('errorMsg').classList.remove('hidden'); }
     } else {
       refreshFailed = true;

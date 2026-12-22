@@ -57,7 +57,7 @@ Enable GitHub Pages on the main branch: Settings → Pages → Source: Deploy fr
 
 ### Hosting it with your own starting settings
 
-Another site can serve this app with starting settings, for example behind its own sign-in. Copy `index.html`, `app.js`, `app.css`, `manifest.json` and `icons/` from a pinned commit, and set `content` on `<meta name="pv-preset">` to a JSON file on the same site, with the same fields the app saves (see `DEFAULTS` and `sanitizedConfig` in `app.js`). The app reads it only from its own origin, checks it like saved settings, and uses it when the browser has no settings yet. To leave out the service worker, set `data-sw="off"` on `<html>` and don't serve `sw.js`. Allow `connect-src` to `api.open-meteo.com`, `geocoding-api.open-meteo.com` and `photon.komoot.io`. Behind a sign-in, link the manifest with `crossorigin="use-credentials"` so it loads.
+Another site can serve this app with starting settings, for example behind its own sign-in. Copy `index.html`, `app.js`, `app.css`, `manifest.json` and `icons/` from a pinned commit, and set `content` on `<meta name="pv-preset">` to a JSON file on the same site (if you test with a local copy, call it `settings.local.json` so git ignores it), with the same fields the app saves (see `DEFAULTS` and `sanitizedConfig` in `app.js`). The app reads it only from its own origin, checks it like saved settings, and uses it when the browser has no settings yet. To leave out the service worker, set `data-sw="off"` on `<html>` and don't serve `sw.js`. Allow `connect-src` to `api.open-meteo.com`, `geocoding-api.open-meteo.com` and `photon.komoot.io`. Behind a sign-in, link the manifest with `crossorigin="use-credentials"` so it loads. Send the policy and `frame-ancestors 'none'` as real HTTP headers where you can.
 
 ## Configuration
 
@@ -107,7 +107,7 @@ The script produces per-day and overall PR statistics, identifies clipped hours 
 
 `node --test tests/*.test.cjs` (Node.js 22 or newer, no packages) covers the forecast arithmetic, the plan, settings checks, multi-model parsing, the daily log, the page's security policy, untrusted labels and the service worker.
 
-`node tests/mobile.browser.cjs` opens the app in Chromium with sample weather data on a phone, in dark mode and on a desktop, and checks the plan, the chart, the setup sheet, that nothing loads from other sites and that nothing breaks the security policy. Install Playwright first (`npm ci`, then `npx playwright install chromium`), or point `CHROMIUM_PATH` at a Chromium. Screenshots go to a temporary folder, or `SCREENSHOT_DIR`. Both run on every push and pull request (`.github/workflows/checks.yml`).
+`node tests/mobile.browser.cjs` opens the app in Chromium with sample weather data on a phone, in dark mode and on a desktop, and checks the plan, the chart, the setup sheet, that nothing loads from other sites and that nothing breaks the security policy. Install Playwright first (`npm ci --ignore-scripts`, then `npx playwright install chromium`), or point `CHROMIUM_PATH` at a Chromium. Screenshots go to a temporary folder, or `SCREENSHOT_DIR`. Both run on every push and pull request (`.github/workflows/checks.yml`).
 
 The optional calibration script imports `pandas` and `requests` from your Python environment. This repository does not pin those versions, so audit the environment where you run that script separately.
 
