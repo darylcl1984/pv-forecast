@@ -186,9 +186,10 @@ function watch(page) {
     require('node:fs').writeFileSync(hostilePath, JSON.stringify(hostileFile));
     await restorePage.locator('#headerGear').click();
     await restorePage.evaluate(() => { document.getElementById('backupSettings').open = true; });
-    restorePage.once('dialog', d => d.dismiss());
+    const asked = restorePage.waitForEvent('dialog');
     await restorePage.locator('#backupFile').setInputFiles(hostilePath);
-    await restorePage.waitForTimeout(300);
+    await (await asked).dismiss();
+    await restorePage.locator('#backupMessage').evaluate(el => el.textContent);
     assert.equal(await restorePage.evaluate(() => localStorage.getItem('solar-forecast-config')), before, 'cancel changes nothing');
     restorePage.once('dialog', d => d.accept());
     await restorePage.locator('#backupFile').setInputFiles([]);

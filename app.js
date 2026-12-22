@@ -39,7 +39,7 @@ function cleanText(value, max) {
   // Control, zero-width and direction-override characters are dropped so a label can't pose as
   // another; it is cut by whole characters and any broken surrogate pair is replaced.
   if (typeof value !== 'string') return '';
-  const text = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/[\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim();
+  const text = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/[\u200b\u200e\u200f\u061c\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim();
   const cut = Array.from(text).slice(0, max).join('');
   return typeof cut.toWellFormed === 'function' ? cut.toWellFormed() : cut;
 }
