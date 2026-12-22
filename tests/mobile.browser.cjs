@@ -139,8 +139,71 @@ function watch(page) {
     const log = await night.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-log')));
     assert.equal(log['2026-12-23'].a, 31.5);
     await night.screenshot({ path: path.join(screenshotDir, 'phone-evening-dark.png'), fullPage: true });
+
+    // Backup: save the setup and log to a file, then load it into a fresh browser
+    await night.locator('#headerGear').click();
+    await night.locator('#backupSettings summary').click();
+    const [download] = await Promise.all([night.waitForEvent('download'), night.locator('#backupSave').click()]);
+    assert.match(download.suggestedFilename(), /^solar-forecast-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const backupPath = path.join(os.tmpdir(), 'pv-forecast-backup-test.json');
+    await download.saveAs(backupPath);
+    const file = JSON.parse(require('node:fs').readFileSync(backupPath, 'utf8'));
+    assert.equal(file.log['2026-12-23'].a, 31.5);
+    assert.equal(file.config.loads.length, config.loads.length);
+    await night.locator('#configClose').click();
     assert.deepEqual(nightProblems, []);
     await evening.context.close();
+
+    const restore = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+    await clockAt(restore, '2026-12-23T10:30:00Z');
+    await restore.route('**/*', r => { const h = new URL(r.request().url()).hostname; return h === '127.0.0.1' ? r.continue() : h === 'api.open-meteo.com' ? r.fulfill({ json: fixture(), headers: { 'access-control-allow-origin': '*' } }) : r.abort(); });
+    const restorePage = await restore.newPage();
+    const restoreProblems = watch(restorePage);
+    await restorePage.goto(url);
+    await restorePage.locator('#configPanel[open]').waitFor();
+    await restorePage.locator('#backupSettings summary').click();
+    // A file that isn't a backup is refused with a message
+    const junkPath = path.join(os.tmpdir(), 'pv-forecast-not-a-backup.json');
+    require('node:fs').writeFileSync(junkPath, JSON.stringify({ app: 'solar-forecast', version: 1, config: { lat: 1, lon: 1, configured: true }, extra: '<img src=x onerror=globalThis.pwned=1>' }));
+    await restorePage.locator('#backupFile').setInputFiles(junkPath);
+    await restorePage.locator('#backupMessage', { hasText: "isn't a Solar Forecast backup" }).waitFor();
+    restorePage.once('dialog', d => d.accept());
+    await restorePage.locator('#backupFile').setInputFiles(backupPath);
+    await restorePage.locator('#backupMessage', { hasText: 'Restored your setup' }).waitFor();
+    const restored = await restorePage.evaluate(() => [JSON.parse(localStorage.getItem('solar-forecast-config')), JSON.parse(localStorage.getItem('solar-forecast-log'))]);
+    assert.equal(restored[0].lat, -33.87); assert.equal(restored[0].loads.length, config.loads.length);
+    assert.equal(restored[1]['2026-12-23'].a, 31.5);
+    assert.equal(await restorePage.locator('#cfgSystem').inputValue(), String(config.systemKw));
+    await restorePage.locator('#configClose').click();
+    await restorePage.locator('.plan-item').first().waitFor();
+    assert.equal(await restorePage.evaluate(() => globalThis.pwned), undefined);
+
+    // Cancelling keeps what's there; a valid backup with markup in its names shows it as text, also after a reload
+    const before = await restorePage.evaluate(() => localStorage.getItem('solar-forecast-config'));
+    const hostileFile = JSON.parse(require('node:fs').readFileSync(backupPath, 'utf8'));
+    hostileFile.config.locationName = ATTACK; hostileFile.config.loads[0].name = ATTACK.slice(0, 40);
+    const hostilePath = path.join(os.tmpdir(), 'pv-forecast-hostile-backup.json');
+    require('node:fs').writeFileSync(hostilePath, JSON.stringify(hostileFile));
+    await restorePage.locator('#headerGear').click();
+    await restorePage.evaluate(() => { document.getElementById('backupSettings').open = true; });
+    const asked = restorePage.waitForEvent('dialog');
+    await restorePage.locator('#backupFile').setInputFiles(hostilePath);
+    await (await asked).dismiss();
+    await restorePage.locator('#backupMessage').evaluate(el => el.textContent);
+    assert.equal(await restorePage.evaluate(() => localStorage.getItem('solar-forecast-config')), before, 'cancel changes nothing');
+    restorePage.once('dialog', d => d.accept());
+    await restorePage.locator('#backupFile').setInputFiles([]);
+    await restorePage.locator('#backupFile').setInputFiles(hostilePath);
+    await restorePage.locator('#backupMessage', { hasText: 'Restored your setup' }).waitFor();
+    await restorePage.locator('#configClose').click();
+    await restorePage.reload();
+    await restorePage.locator('.plan-item').first().waitFor();
+    assert.equal(await restorePage.locator('#locationLabel').textContent(), ATTACK.slice(0, 80));
+    assert.equal(await restorePage.locator('.plan-name').first().textContent(), ATTACK.slice(0, 40));
+    assert.equal(await restorePage.locator('#locationLabel img, .plan-name img').count(), 0);
+    assert.equal(await restorePage.evaluate(() => globalThis.pwned), undefined);
+    assert.deepEqual(restoreProblems, []);
+    await restore.close();
 
     // Desktop
     const desk = await newContext(browser, { viewport: { width: 1280, height: 900 } });

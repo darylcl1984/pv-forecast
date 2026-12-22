@@ -4,6 +4,15 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [2.1.0] — 2026-12-22
+
+### Added
+- Backup in Setup: Save backup downloads your setup and daily log as a file, and Load backup restores it on this or another device. Nothing is uploaded. A loaded file must be an unchanged backup of this app: it is size-checked, has to have exactly the expected fields, and is cleaned like saved settings.
+
+### Changed
+- Names drop invisible and direction-changing characters, so one can't pose as another, and are cut by whole characters.
+- An item's allowed times are whole hours, matching the hour pickers. The daily log keeps only real dates.
+
 ## [2.0.0] — 2026-12-22
 
 ### Added

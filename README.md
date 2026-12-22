@@ -29,6 +29,7 @@ Most solar forecast tools are locked inside inverter apps, need a subscription, 
 ## Privacy and security
 
 - Settings, cached forecasts and the daily log stay in your browser's local storage. Nothing is sent anywhere except the forecast and place-search requests below.
+- **Backup** in Setup saves your setup and daily log to a file on your device and loads it back, so clearing the browser or changing phones doesn't lose them. The file never leaves your device unless you move it.
 - Your location is kept to two decimal places (about 1 km), from search or from "Use my location". Older saved locations are rounded the next time the app opens. Place search looks for suburbs and towns, not street addresses.
 - The page loads only its own files: no third-party scripts, fonts or styles. A Content-Security-Policy allows scripts and styles from the app itself, network requests only to Open-Meteo and Photon, and (with Trusted Types) no HTML or script URLs built from strings. Requests to those services carry no cookies and no referrer, though browsers still send the page's site name as `Origin`.
 - Text from the weather and place-search services, and your own load names, is shown as text and never as markup.
@@ -105,7 +106,7 @@ The script produces per-day and overall PR statistics, identifies clipped hours 
 
 ## Development checks
 
-`node --test tests/*.test.cjs` (Node.js 22 or newer, no packages) covers the forecast arithmetic, the plan, settings checks, multi-model parsing, the daily log, the page's security policy, untrusted labels and the service worker.
+`node --test tests/*.test.cjs` (Node.js 22 or newer, no packages) covers the forecast arithmetic, the plan, settings checks, multi-model parsing, the daily log, backup files, the page's security policy, untrusted labels and the service worker.
 
 `node tests/mobile.browser.cjs` opens the app in Chromium with sample weather data on a phone, in dark mode and on a desktop, and checks the plan, the chart, the setup sheet, that nothing loads from other sites and that nothing breaks the security policy. Install Playwright first (`npm ci --ignore-scripts`, then `npx playwright install chromium`), or point `CHROMIUM_PATH` at a Chromium. Screenshots go to a temporary folder, or `SCREENSHOT_DIR`. Both run on every push and pull request (`.github/workflows/checks.yml`).
 
