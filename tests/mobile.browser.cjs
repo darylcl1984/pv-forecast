@@ -237,6 +237,31 @@ function watch(page) {
     assert.deepEqual(surgeProblems, []);
     await surge.context.close();
 
+    // Heating and cooling on hot days only, and a weekly car target
+    const homeConfig = { ...config, loads: [
+      { kind: 'climate', name: 'Heat pump', kw: 7.5, hotAboveC: 25, hotFrom: 10, hotTo: 16, coldBelowC: 15, coldFrom: 8, coldTo: 15 },
+      { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 9, to: 17, kmPerKwh: 6, weeklyKwh: 35 }] };
+    const home = await newContext(browser, { viewport: { width: 390, height: 844 } }, '2026-12-22T21:30:00Z', homeConfig);
+    const homePage = await home.context.newPage();
+    const homeProblems = watch(homePage);
+    await homePage.goto(url);
+    await homePage.locator('.plan-item').first().waitFor();
+    assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Likely off: the forecast stays between 15° and 25°/);
+    assert.match(await homePage.locator('#weekAdvice').textContent(), /Best days to charge Car for your 35 kWh a week: /);
+    assert.match(await homePage.locator('#weekAdvice').textContent(), /Heat pump likely on tomorrow/);
+    await homePage.locator('.day-chip').nth(1).click();
+    assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Hot day, \d+°: likely on 10 am to 4 pm · 7\.5 kW\. About [\d.]+ kWh from the grid/);
+    await homePage.screenshot({ path: path.join(screenshotDir, 'phone-climate-hot-day.png'), fullPage: true });
+    await homePage.locator('#headerGear').click();
+    assert.equal(await homePage.locator('.load-card input[data-key="hotAboveC"]').inputValue(), '25');
+    await homePage.locator('.load-card input[data-key="coldBelowC"]').fill('');
+    await homePage.locator('#applyBtn').click();
+    await homePage.locator('#configPanel').waitFor({ state: 'hidden' });
+    const homeSaved = await homePage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).loads);
+    assert.equal(homeSaved[0].coldBelowC, null); assert.equal(homeSaved[0].hotAboveC, 25); assert.equal(homeSaved[1].weeklyKwh, 35);
+    assert.deepEqual(homeProblems, []);
+    await home.context.close();
+
     // A load name with markup in it stays text
     const hostile = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, attackConfig);
     const hostilePage = await hostile.context.newPage();
