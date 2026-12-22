@@ -1,7 +1,7 @@
-// v13 — 2026-12-22. The app loads nothing from other sites, so only its own files are cached.
+// v14 — 2026-12-22. The app loads nothing from other sites, so only its own files are cached.
 // CacheStorage is shared by every app on an origin, including GitHub Pages.
 const CACHE_PREFIX = `solar-forecast:${self.registration.scope}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const SHELL_ASSETS = [
   './',
   './index.html',

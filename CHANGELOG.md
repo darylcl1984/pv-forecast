@@ -4,6 +4,16 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [2.3.0] — 2026-12-22
+
+### Added
+- Heating and cooling: an item that runs only when the forecast is hot or cold, at its own hours for each, and is off in between. The plan shows when it will likely run and how much the grid covers, and other items fit around it. The week view lists the days it's likely on. The forecast now asks for hourly temperature.
+- A weekly car target (kWh a week): charging goes to the days with the most spare sun after everything else, and other days show the car as resting.
+
+### Changed
+- The Air conditioner preset is replaced by Heating and cooling (on above 28° from 11 am to 5 pm, below 12° from 7 am to noon).
+- The best hours for big loads are worked out after heating or cooling.
+
 ## [2.2.0] — 2026-12-22
 
 ### Added

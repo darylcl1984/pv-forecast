@@ -2,11 +2,13 @@
 // for: every hourly and daily field is suffixed with its model's name.
 const MODELS = ['best_match', 'ecmwf_ifs025', 'gfs_seamless'];
 const FACTORS = [0.95, 1, 0.5, 0.85, 1, 0.42, 0.9];
+// Degrees added to a mild day (16 to 25): day 2 is hot, day 6 is cold in the morning.
+const WARMTH = [0, 8, -1, 2, 3, -6, 1];
 function fixture({ start = '2026-12-23', days = 7, models = MODELS } = {}) {
   const hourly = { time: [] }, daily = { time: [] };
   for (const m of models) {
     const sfx = models.length > 1 ? `_${m}` : '';
-    hourly[`global_tilted_irradiance${sfx}`] = []; hourly[`cloud_cover${sfx}`] = [];
+    hourly[`global_tilted_irradiance${sfx}`] = []; hourly[`cloud_cover${sfx}`] = []; hourly[`temperature_2m${sfx}`] = [];
     for (const k of ['sunrise', 'sunset', 'temperature_2m_max', 'temperature_2m_min', 'weather_code']) daily[`${k}${sfx}`] = [];
   }
   for (let day = 0; day < days; day++) {
@@ -26,6 +28,7 @@ function fixture({ start = '2026-12-23', days = 7, models = MODELS } = {}) {
         const sfx = models.length > 1 ? `_${m}` : '';
         const wobble = 1 + (mi - 1) * (f < .9 ? (1 - f) * .5 : .03) + (f < .9 ? .15 * Math.sin(h + day + mi) : 0);
         hourly[`global_tilted_irradiance${sfx}`].push(Number((clear * f * Math.max(.2, wobble)).toFixed(1)));
+        hourly[`temperature_2m${sfx}`].push(Number((20.5 + 4.5 * Math.sin((h - 9) / 12 * Math.PI) + WARMTH[day % WARMTH.length] + mi * 0.3).toFixed(1)));
         hourly[`cloud_cover${sfx}`].push(Math.round(Math.min(100, (1 - f) * 120 + 10 * Math.sin(h / 2 + mi))));
       });
     }

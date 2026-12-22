@@ -20,6 +20,8 @@ Most solar forecast tools are locked inside inverter apps, need a subscription, 
 - **Likely range.** Each forecast asks three weather models (Open-Meteo's best match, ECMWF and GFS) in one request, and shows the spread as "37 kWh, likely 29 to 40".
 - **Best hours and spare power.** The headline says when to run big loads, using your background use, and shows the spare power now.
 - **Start-up surge.** An item can draw more when it starts (Start-up kW and Start-up hours), like an air conditioner. The plan suggests a switch-on time when spare sun covers that start, and says when it can't.
+- **Heating and cooling by the weather.** Add it with the temperatures it comes on at and its hours on hot and cold days. It's planned only on days the forecast calls for it, with the share the grid covers.
+- **A weekly car target.** Set kWh a week, and charging goes to the sunniest days left after everything else.
 - **Export limit.** With a capped export, the app shows how much solar would be lost above the cap, and how much of it the plan uses.
 - **What it's worth.** With your grid price and feed-in, the plan shows what running in the sun saves.
 - **This week.** Every day with its range, the best days to charge the car, and the cloudy days.
