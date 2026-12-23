@@ -19,22 +19,31 @@ const ATTACK = '<img src=x onerror="globalThis.pwned=1">';
 // A neutral sample home for the screenshots: Sydney, generic appliances and prices.
 const config = {
   lat: -33.87, lon: 151.21, systemKw: 6.6, inverterKw: 5, pr: .8, tilt: 22.5, azimuth: 180, forecastDays: 7,
-  baseKw: .4, exportLimitKw: 3, gridCents: 30, feedInCents: 4, locationName: 'Sydney, NSW', configured: true,
+  baseKw: .4, exportLimitKw: 3, gridCents: 30, feedInCents: 4, prices: [{ from: 11, to: 15, cents: 12 }, { from: 16, to: 21, cents: 45 }], locationName: 'Sydney, NSW', configured: true,
   loads: [
     { kind: 'fixed', name: 'Dishwasher', kw: 1, hours: 1.5, from: 9, to: 18 },
     { kind: 'fixed', name: 'Washing machine', kw: 1, hours: 1.5, from: 8, to: 18 },
     { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 8, to: 18, kmPerKwh: 6 },
   ],
 };
+// A host's page: no Setup, no service worker, and its own settings file (see README).
+let hostSettings = { ...config, locationName: 'Host', systemKw: 9.9 };
+const hosted = html => html.replace('data-sw="on" data-setup="on"', 'data-sw="off" data-setup="off"').replace('name="pv-preset" content=""', 'name="pv-preset" content="settings.json"')
+  .replace('class="back hidden" href="./"', 'class="back" href="../"');
 // The same home with a load name that would run script if it were ever treated as markup.
 const attackConfig = { ...config, loads: [...config.loads, { kind: 'fixed', name: ATTACK, kw: 1, hours: 1, from: 9, to: 18 }] };
 const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
-  const pathname = new URL(req.url, 'http://localhost').pathname.replace(/^\/pv-forecast\//, '/');
+  const asked = new URL(req.url, 'http://localhost').pathname, host = asked.startsWith('/hosted/');
+  const pathname = asked.replace(/^\/(?:pv-forecast|hosted)\//, '/');
+  if (host && pathname === '/settings.json') {
+    res.writeHead(hostSettings ? 200 : 403, { 'Content-Type': 'application/json' }); res.end(hostSettings ? JSON.stringify(hostSettings) : '{}'); return;
+  }
   const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
   res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');
-  res.end(fs.readFileSync(file));
+  const body = fs.readFileSync(file);
+  res.end(host && file.endsWith('index.html') ? hosted(body.toString('utf8')) : body);
 });
 
 function clockAt(context, iso) {
@@ -76,14 +85,35 @@ function watch(page) {
     const problems = watch(page);
     await page.goto(url);
     await page.locator('.plan-item').first().waitFor();
-    assert.match(await page.locator('#heroTitle').textContent(), /big loads/);
+    assert.match(await page.locator('#dayTitle').textContent(), /^Today, /);
     assert.match(await page.locator('#dailyRange').textContent(), /likely/);
+    assert.ok(await page.locator('#spareStat').isVisible());
     assert.equal(await page.locator('.day-chip').count(), 7);
     assert.equal(await page.locator('.plan-item').count(), 3);
     assert.equal(await page.locator('#chart svg').count(), 1);
-    assert.ok(await page.locator('#valueNote').isVisible(), 'savings note shows with prices set');
-    assert.ok(await page.locator('#capNote').isVisible(), 'export cap note shows with a limit set');
+    assert.deepEqual(await page.locator('.c-price').allTextContents(), ['30¢', '12¢', '45¢']);
+    assert.match(await page.locator('.plan-hours').first().textContent(), /^11 am to 3 pm$/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'no sideways scroll');
+    // Each bar sits under the same hours of the chart
+    const lined = await page.evaluate(() => {
+      const cheap = document.querySelector('.price-low').getBoundingClientRect(), bar = document.querySelector('.plan-bar span').getBoundingClientRect();
+      return Math.max(Math.abs(cheap.left - bar.left), Math.abs(cheap.right - bar.right));
+    });
+    assert.ok(lined < 3, `the 11 to 3 bar lines up with the 11 to 3 price (${lined} px out)`);
     await page.screenshot({ path: path.join(screenshotDir, 'phone.png'), fullPage: true });
+    await page.locator('#more summary').click();
+    assert.match(await page.locator('#moreList').textContent(), /saves you about \$\d+\.\d\d\..*lost to your 3 kW export limit/);
+    await page.locator('#more summary').click();
+
+    // Light by default, dark at a tap, and the choice is remembered
+    const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, document.querySelector('meta[name="theme-color"]').content]);
+    assert.deepEqual(await theme(), ['light', '#fbf5e9']);
+    await page.locator('#themeBtn').click();
+    await page.reload(); await page.locator('.plan-item').first().waitFor();
+    assert.deepEqual(await theme(), ['dark', '#1f1813']);
+    assert.equal(await page.locator('#themeBtn').innerText(), 'Light');
+    await page.locator('#themeBtn').click();
+    assert.deepEqual(await theme(), ['light', '#fbf5e9']);
 
     // Chart readout by touch and by keyboard
     const box = await page.locator('#chart svg').boundingBox();
@@ -106,7 +136,7 @@ function watch(page) {
     assert.equal(await page.locator('.ac-name').textContent(), `${ATTACK}, NSW, Australia`, 'place labels are text, not markup');
     await page.locator('.ac-name').click();
     await page.locator('#addLoadSelect').selectOption('Dryer');
-    assert.equal(await page.locator('.load-card').count(), 4);
+    assert.equal(await page.locator('#loadList .load-card').count(), 4);
     await page.locator('#applyBtn').click();
     await page.locator('#configPanel').waitFor({ state: 'hidden' });
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')));
@@ -114,6 +144,20 @@ function watch(page) {
     assert.equal(saved.loads.length, 4);
     await page.locator('.plan-item').nth(3).waitFor();
     assert.equal(await page.evaluate(() => globalThis.pwned), undefined);
+
+    // Prices by time of day: a clash is refused, a good one is saved
+    await page.locator('#headerGear').click();
+    assert.equal(await page.locator('.price-card').count(), 2);
+    await page.locator('#addPrice').click();
+    await page.locator('#applyBtn').click();
+    assert.match(await page.locator('#settingsError').textContent(), /can't overlap/);
+    await page.locator('.price-card').last().locator('select[data-key="from"]').selectOption('0');
+    await page.locator('.price-card').last().locator('select[data-key="to"]').selectOption('6');
+    await page.locator('.price-card').last().locator('input[data-key="cents"]').fill('20');
+    await page.screenshot({ path: path.join(screenshotDir, 'phone-prices.png') });
+    await page.locator('#applyBtn').click();
+    await page.locator('#configPanel').waitFor({ state: 'hidden' });
+    assert.deepEqual((await page.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).prices)).map(p => p.cents), [20, 12, 45]);
 
     // An impossible load is refused with a message
     await page.locator('#headerGear').click();
@@ -126,19 +170,20 @@ function watch(page) {
     assert.deepEqual(outside, [], 'no requests to other sites');
     await context.close();
 
-    // Evening in dark mode: opens on tomorrow, and asks how today went
-    const evening = await newContext(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' }, '2026-12-23T10:30:00Z');
+    // Evening, on a phone set to dark: still light, opens on tomorrow, and asks how today went
+    const evening = await newContext(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' }, '2026-12-23T10:30:00Z', { ...config, exportLimitKw: 0 });
     const night = await evening.context.newPage();
     const nightProblems = watch(night);
     await night.goto(url);
     await night.locator('.plan-item').first().waitFor();
-    assert.equal(await night.locator('.day-chip[aria-pressed=true] .day-name').textContent(), 'Tomorrow');
+    assert.equal(await night.evaluate(() => document.documentElement.dataset.theme), 'light');
+    assert.match(await night.locator('#dayTitle').textContent(), /^Tomorrow, /);
     assert.ok(await night.locator('#logCard').isVisible());
     await night.locator('#actualInput').fill('31.5');
     await night.locator('#saveActual').click();
     const log = await night.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-log')));
     assert.equal(log['2026-12-23'].a, 31.5);
-    await night.screenshot({ path: path.join(screenshotDir, 'phone-evening-dark.png'), fullPage: true });
+    await night.screenshot({ path: path.join(screenshotDir, 'phone-evening.png'), fullPage: true });
 
     // Backup: save the setup and log to a file, then load it into a fresh browser
     await night.locator('#headerGear').click();
@@ -215,52 +260,65 @@ function watch(page) {
     assert.deepEqual(deskProblems, []);
     await desk.context.close();
 
-    // A load with a start-up surge gets a switch-on time
-    const surgeConfig = { ...config, loads: [{ kind: 'fixed', name: 'Air conditioner', kw: 2.5, hours: 3, from: 9, to: 17, startKw: 7, startHours: 0.5 }] };
-    const surge = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, surgeConfig);
-    const surgePage = await surge.context.newPage();
-    const surgeProblems = watch(surgePage);
-    await surgePage.goto(url);
-    await surgePage.locator('.plan-item').first().waitFor();
-    assert.match(await surgePage.locator('.plan-detail').first().textContent(), /^Switch on .+ · 7 kW for 30m, then 2\.5 kW until /);
-    await surgePage.locator('#headerGear').click();
-    assert.equal(await surgePage.locator('.load-card input[data-key="startKw"]').inputValue(), '7');
-    await surgePage.locator('.load-card input[data-key="startHours"]').fill('5');
-    await surgePage.locator('#applyBtn').click();
-    assert.match(await surgePage.locator('#settingsError').textContent(), /Start-up kW must be more than kW/);
-    await surgePage.locator('.load-card input[data-key="startHours"]').fill('0.5');
-    await surgePage.locator('#applyBtn').click();
-    await surgePage.locator('#configPanel').waitFor({ state: 'hidden' });
-    const surgeSaved = await surgePage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).loads[0]);
-    assert.equal(surgeSaved.startKw, 7); assert.equal(surgeSaved.startHours, 0.5);
-    await surgePage.screenshot({ path: path.join(screenshotDir, 'phone-surge.png'), fullPage: true });
-    assert.deepEqual(surgeProblems, []);
-    await surge.context.close();
+    // A day the export limit cuts short is no use for tuning, so it isn't asked about
+    const capped = await newContext(browser, { viewport: { width: 390, height: 844 } }, '2026-12-23T10:30:00Z');
+    const cappedPage = await capped.context.newPage();
+    await cappedPage.goto(url);
+    await cappedPage.locator('.plan-item').first().waitFor();
+    assert.ok(await cappedPage.locator('#logCard').isHidden());
+    assert.equal(await cappedPage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-log'))['2026-12-23'].x), 1);
+    await capped.context.close();
 
-    // Heating and cooling on hot days only, and a weekly car target
+    // Heating and cooling shows only on days that call for it
     const homeConfig = { ...config, loads: [
-      { kind: 'climate', name: 'Heat pump', kw: 7.5, hotAboveC: 25, hotFrom: 10, hotTo: 16, coldBelowC: 15, coldFrom: 8, coldTo: 15 },
-      { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 9, to: 17, kmPerKwh: 6, weeklyKwh: 35 }] };
+      { kind: 'climate', name: 'Heat pump', kw: 4, hotAboveC: 25, hotFrom: 10, hotTo: 16, coldBelowC: 15, coldFrom: 8, coldTo: 15 },
+      { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 9, to: 17, kmPerKwh: 6 }] };
     const home = await newContext(browser, { viewport: { width: 390, height: 844 } }, '2026-12-22T21:30:00Z', homeConfig);
     const homePage = await home.context.newPage();
     const homeProblems = watch(homePage);
     await homePage.goto(url);
     await homePage.locator('.plan-item').first().waitFor();
-    assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Likely off: the forecast stays between 15° and 25°/);
-    assert.match(await homePage.locator('#weekAdvice').textContent(), /Best days to charge Car for your 35 kWh a week: /);
-    assert.match(await homePage.locator('#weekAdvice').textContent(), /Heat pump likely on tomorrow/);
+    assert.deepEqual(await homePage.locator('.plan-name').allTextContents(), ['Car']);
     await homePage.locator('.day-chip').nth(1).click();
-    assert.match(await homePage.locator('.plan-detail').first().textContent(), /^Hot day, \d+°: likely on 10 am to 4 pm · 7\.5 kW\. About [\d.]+ kWh from the grid/);
-    await homePage.screenshot({ path: path.join(screenshotDir, 'phone-climate-hot-day.png'), fullPage: true });
+    assert.deepEqual(await homePage.locator('.plan-name').allTextContents(), ['Heat pump', 'Car']);
+    assert.equal(await homePage.locator('.plan-hours').first().textContent(), 'Likely 10 am to 4 pm');
     await homePage.locator('#headerGear').click();
     assert.equal(await homePage.locator('.load-card input[data-key="hotAboveC"]').inputValue(), '25');
     await homePage.locator('.load-card input[data-key="coldBelowC"]').fill('');
     await homePage.locator('#applyBtn').click();
     await homePage.locator('#configPanel').waitFor({ state: 'hidden' });
     const homeSaved = await homePage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).loads);
-    assert.equal(homeSaved[0].coldBelowC, null); assert.equal(homeSaved[0].hotAboveC, 25); assert.equal(homeSaved[1].weeklyKwh, 35);
+    assert.equal(homeSaved[0].coldBelowC, null); assert.equal(homeSaved[0].hotAboveC, 25);
     assert.deepEqual(homeProblems, []);
     await home.context.close();
+
+    // On a host's page its settings always win, and there is no Setup, log or location
+    const host = await newContext(browser, { viewport: { width: 390, height: 844 } }, '2026-12-23T10:30:00Z', { ...config, systemKw: 3 });
+    const hostPage = await host.context.newPage();
+    const hostProblems = watch(hostPage);
+    const hostUrl = url.replace('/pv-forecast/', '/hosted/'), systemKw = () => hostPage.evaluate(() => JSON.parse(localStorage.getItem('solar-forecast-config')).systemKw);
+    await hostPage.goto(hostUrl);
+    await hostPage.locator('.plan-item').first().waitFor();
+    assert.equal(await systemKw(), 9.9, 'what the device had saved is replaced');
+    for (const id of ['#headerGear', '#logCard', '#locationLabel']) assert.ok(await hostPage.locator(id).isHidden(), id);
+    assert.ok(await hostPage.locator('.back').isVisible());
+    assert.equal(await hostPage.evaluate(() => localStorage.getItem('solar-forecast-log')), null, 'nothing is logged');
+    hostSettings = { ...hostSettings, systemKw: 12 };
+    await hostPage.locator('#refreshBtn').click();
+    await hostPage.waitForFunction(() => JSON.parse(localStorage.getItem('solar-forecast-config')).systemKw === 12);
+    await hostPage.locator('.plan-item').first().waitFor();
+    assert.deepEqual(hostProblems, []);
+    // When the settings can't be read, the last ones are used; with none saved, it says so
+    hostSettings = null;
+    await hostPage.reload(); await hostPage.locator('.plan-item').first().waitFor();
+    assert.equal(await systemKw(), 12);
+    await hostPage.evaluate(() => localStorage.clear());
+    const bare = await browser.newContext({ serviceWorkers: 'block' });
+    const barePage = await bare.newPage();
+    await barePage.goto(hostUrl);
+    await barePage.locator('#errorMsg', { hasText: "Couldn't read this site's settings" }).waitFor();
+    assert.equal(await barePage.locator('#configPanel[open]').count(), 0);
+    await bare.close(); await host.context.close();
 
     // A load name with markup in it stays text
     const hostile = await newContext(browser, { viewport: { width: 390, height: 844 } }, fixedNow, attackConfig);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-sw="on">
+<html lang="en" data-sw="on" data-setup="on">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://photon.komoot.io; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types sw">
@@ -8,8 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Solar">
-<meta name="theme-color" content="#fbf5e9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1f1813" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbf5e9">
 <!-- A host may name a same-origin JSON file of starting settings here (see README). -->
 <meta name="pv-preset" content="">
 <title>Solar Forecast</title>
@@ -17,83 +16,57 @@
 <link rel="icon" type="image/png" sizes="48x48" href="icons/icon-48.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <div class="app">
   <header class="top">
-    <img class="brand-mark" src="icons/icon-72.png" width="40" height="40" alt="">
-    <div class="brand-copy">
+    <!-- A host may show a link back to its own site here (see README). -->
+    <a class="back hidden" href="./"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</a>
+    <div class="brand">
+      <img class="brand-mark" src="icons/icon-72.png" width="36" height="36" alt="">
       <h1>Solar</h1>
-      <p class="location"><span id="locationLabel">Your day, powered by the sun</span> · <span id="freshness" role="status">Set up your system</span></p>
     </div>
-    <button class="icon-button" id="refreshBtn" type="button" aria-label="Refresh forecast" title="Refresh forecast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 18 17"/></svg></button>
-    <button class="icon-button" id="headerGear" type="button" aria-label="Setup" title="Setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
+    <button class="pill" id="themeBtn" type="button" aria-label="Switch to dark"><svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg><svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg><span id="themeLabel">Dark</span></button>
+    <button class="pill setup-only" id="headerGear" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>Setup</button>
   </header>
 
   <nav class="days" id="weeklyScroll" aria-label="Choose forecast day"></nav>
   <div class="error-msg hidden" id="errorMsg" role="status"></div>
 
-  <main class="layout">
-    <div class="main-col">
-      <section class="hero" aria-labelledby="heroTitle">
-        <p class="hero-date" id="heroDate">Forecast</p>
-        <h2 class="hero-title" id="heroTitle">Set up your system to see your solar day</h2>
-        <p class="hero-sub hidden" id="heroSub"></p>
-        <div class="hero-stats">
-          <div class="stat"><div class="stat-big"><span id="dailyKwh">—</span><small>kWh</small></div><div class="stat-label" id="dailyRange">whole day</div></div>
-          <div class="stat stat-side"><div class="stat-mid"><span id="sideValue">—</span><small id="sideUnit">kW</small></div><div class="stat-label" id="sideLabel">spare now</div></div>
-        </div>
-      </section>
+  <main>
+    <section aria-labelledby="dayTitle">
+      <h2 class="day-title" id="dayTitle">Your solar day</h2>
+      <p class="day-weather" id="dayWeather"></p>
+      <div class="stats">
+        <p class="stat"><b id="dailyKwh">—</b> <span id="dailyRange">kWh</span></p>
+        <p class="stat stat-spare hidden" id="spareStat"><b id="spareNow">—</b> <span>kW spare now</span></p>
+      </div>
+      <p class="chart-readout" id="chartReadout" role="status"></p>
+      <div class="chart-wrap" id="chartWrap">
+        <div id="chart" class="chart" tabindex="0" role="img" aria-label="Hourly solar forecast" aria-describedby="chartReadout"></div>
+        <div class="loading hidden" id="loadingOverlay"><span class="spinner" aria-hidden="true"></span>Finding your sunshine…</div>
+        <div class="empty-chart" id="emptyChart"><span id="emptyMessage">A little setup, then a clearer solar day.</span><button class="secondary" type="button" id="emptyAction">Set up my system</button></div>
+      </div>
+      <ul class="plan-list" id="planList" aria-label="Good hours for what you run"></ul>
+      <div class="plan-empty hidden" id="planEmpty"><p>Add the things you run, like a pool pump, hot water or a car, to see their good hours here.</p><button class="secondary" type="button" id="addLoadsBtn">Add what you run</button></div>
+    </section>
 
-      <section class="chart-panel" aria-labelledby="chartTitle">
-        <div class="panel-head">
-          <h3 id="chartTitle">Your solar day</h3>
-          <div class="legend" id="chartLegend" aria-hidden="true">
-            <span><i class="key key-line"></i>forecast</span>
-            <span id="legendRange" class="hidden"><i class="key key-band"></i>likely range</span>
-            <span><i class="key key-window"></i>best hours</span>
-            <span><i class="key key-base"></i>home use</span>
-          </div>
-        </div>
-        <div class="chart-wrap" id="chartWrap">
-          <div id="chart" class="chart" tabindex="0" role="img" aria-label="Hourly solar forecast" aria-describedby="chartReadout"></div>
-          <div class="loading hidden" id="loadingOverlay"><span class="spinner" aria-hidden="true"></span>Finding your sunshine…</div>
-          <div class="empty-chart" id="emptyChart"><span id="emptyMessage">A little setup, then a clearer solar day.</span><button class="secondary" type="button" id="emptyAction">Set up my system</button></div>
-        </div>
-        <p class="chart-readout" id="chartReadout" role="status">Tap or drag the chart to explore</p>
-      </section>
+    <details class="more hidden" id="more"><summary>More about this day</summary><div id="moreList"></div></details>
 
-      <section class="plan" aria-labelledby="planTitle">
-        <h3 id="planTitle">Plan</h3>
-        <ul class="plan-list" id="planList"></ul>
-        <div class="plan-empty hidden" id="planEmpty"><p>Add the things you run, like a pool pump, hot water or a car, and the app fits them into the sunny hours.</p><button class="secondary" type="button" id="addLoadsBtn">Add what you run</button></div>
-        <p class="note note-green hidden" id="valueNote"></p>
-        <p class="note note-amber hidden" id="capNote"></p>
-      </section>
-    </div>
-
-    <aside class="side-col">
-      <section class="week" aria-labelledby="weekTitle">
-        <div class="panel-head"><h3 id="weekTitle">This week</h3><span class="muted small" id="weekKey">kWh per day</span></div>
-        <ul class="week-list" id="weekList"></ul>
-        <p class="note note-green hidden" id="weekAdvice"></p>
-        <p class="muted small hidden" id="rangeHelp">The faint bar is the spread across three weather models. A wide one means the weather could go either way.</p>
-      </section>
-
-      <section class="log hidden" id="logCard" aria-labelledby="logTitle">
-        <h3 id="logTitle">How did today go?</h3>
-        <p class="muted" id="logPrompt"></p>
-        <div class="log-row">
-          <label class="field-label" for="actualInput"><span id="actualLabel">Your inverter's total</span> · kWh</label>
-          <div class="log-inputs"><input id="actualInput" type="number" inputmode="decimal" step="any" min="0" max="100000"><button class="primary" type="button" id="saveActual">Save</button></div>
-        </div>
-        <p class="muted small" id="logMessage" role="status"></p>
-        <button class="secondary hidden" type="button" id="useLogRatio"></button>
-      </section>
-    </aside>
+    <section class="log setup-only hidden" id="logCard" aria-labelledby="logTitle">
+      <h3 id="logTitle">How did today go?</h3>
+      <p class="muted" id="logPrompt"></p>
+      <div class="log-row">
+        <label class="field-label" for="actualInput"><span id="actualLabel">Your inverter's total</span> · kWh</label>
+        <div class="log-inputs"><input id="actualInput" type="number" inputmode="decimal" step="any" min="0" max="100000"><button class="primary" type="button" id="saveActual">Save</button></div>
+      </div>
+      <p class="muted small" id="logMessage" role="status"></p>
+      <button class="secondary hidden" type="button" id="useLogRatio"></button>
+    </section>
   </main>
-  <footer class="footer">Weather by <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · forecasts are estimates, not live readings · your settings stay on this device</footer>
+  <footer class="footer"><span id="locationLabel" class="setup-only"></span><span id="freshness" role="status"></span><button type="button" id="refreshBtn" aria-label="Refresh forecast">Refresh</button><span>Weather by <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Estimates, not live readings.</span></footer>
 </div>
 
 <dialog id="configPanel" aria-labelledby="settingsTitle">
@@ -119,12 +92,17 @@
     <div class="field-grid">
       <div class="field"><label class="field-label" for="cfgBase">Background use · kW</label><input id="cfgBase" type="number" inputmode="decimal" step="any" min="0" max="100" required><p class="field-help">Fridge, standby and so on. Usually 0.3–0.6.</p></div>
       <div class="field"><label class="field-label" for="cfgExport">Export limit · kW</label><input id="cfgExport" type="number" inputmode="decimal" step="any" min="0" max="1000" required><p class="field-help">0 if your grid export isn't capped.</p></div>
-      <div class="field"><label class="field-label" for="cfgGrid">Grid price · c/kWh</label><input id="cfgGrid" type="number" inputmode="decimal" step="any" min="0" max="1000" required><p class="field-help">What you'd pay to run these from the grid. 0 hides savings.</p></div>
+      <div class="field"><label class="field-label" for="cfgGrid">Grid price · c/kWh</label><input id="cfgGrid" type="number" inputmode="decimal" step="any" min="0" max="1000" required><p class="field-help">Your usual price. 0 hides prices and savings.</p></div>
       <div class="field"><label class="field-label" for="cfgFeedIn">Feed-in · c/kWh</label><input id="cfgFeedIn" type="number" inputmode="decimal" step="any" min="0" max="1000" required><p class="field-help">What you're paid for exports.</p></div>
     </div>
 
+    <h3 class="sheet-section">Prices by time of day</h3>
+    <p class="field-help">If some hours cost more or less than your usual grid price, add them here.</p>
+    <div id="priceList" class="load-list"></div>
+    <div class="add-row"><button class="secondary" type="button" id="addPrice">Add a price</button></div>
+
     <h3 class="sheet-section">What you run</h3>
-    <p class="field-help">Each one is fitted into the sunniest part of the hours you allow, in this order. A car soaks up what's left.</p>
+    <p class="field-help">The app shows the good hours for each one, inside the hours you allow. Nothing is switched on or off.</p>
     <div id="loadList" class="load-list"></div>
     <div class="add-row"><label class="field-label" for="addLoadSelect">Add</label><select id="addLoadSelect"><option value="">Choose…</option></select></div>
 

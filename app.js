@@ -5,11 +5,11 @@
 // only in this browser's localStorage.
 
 // ==== Settings
-const LOAD_LIMIT = 8;
+const LOAD_LIMIT = 8, PRICE_LIMIT = 6;
 const DEFAULTS = {
   lat: null, lon: null, systemKw: 6.6, inverterKw: 5, pr: 0.8, tilt: 22.5, azimuth: 180, forecastDays: 7,
   baseKw: 0.4, exportLimitKw: 0, gridCents: 0, feedInCents: 0,
-  locationName: '', loads: [], configured: false,
+  prices: [], locationName: '', loads: [], configured: false,
 };
 const FIELD_RULES = [
   ['cfgSystem', 'systemKw', 0.1, 10000, 'Panel capacity'], ['cfgInverter', 'inverterKw', 0.1, 10000, 'Inverter limit'],
@@ -56,19 +56,12 @@ function sanitizedLoad(value) {
   if (kw === null) return null;
   if (kind === 'car') {
     const minKw = inRange(value.minKw, 0, kw) ? value.minKw : Math.min(1.4, kw);
-    const car = { kind, name, kw, minKw, kwh: inRange(value.kwh, 0, 500) ? value.kwh : 0, from, to,
+    return { kind, name, kw, minKw, kwh: inRange(value.kwh, 0, 500) ? value.kwh : 0, from, to,
       kmPerKwh: inRange(value.kmPerKwh, 0, 20) ? value.kmPerKwh : 0 };
-    // A weekly target spreads charging over the sunniest days instead of every day.
-    if (inRange(value.weeklyKwh, 1, 1000)) car.weeklyKwh = value.weeklyKwh;
-    return car;
   }
   const hours = inRange(value.hours, 0.25, 24) ? value.hours : null;
   if (hours === null || hours > to - from) return null;
-  // An optional start-up surge: startKw for the first startHours, then kw (a heat pump or air conditioner).
-  const startKw = inRange(value.startKw, 0, 100) && value.startKw > kw ? value.startKw : 0;
-  const rounded = Number.isFinite(value.startHours) ? Math.round(value.startHours * 4) / 4 : 0;
-  const startHours = startKw && rounded >= 0.25 && rounded < hours ? rounded : 0;
-  return startKw && startHours ? { kind, name, kw, hours, from, to, startKw, startHours } : { kind, name, kw, hours, from, to };
+  return { kind, name, kw, hours, from, to };
 }
 // Heating and cooling that runs only when the forecast is hot or cold: above hotAboveC it runs
 // hotFrom to hotTo, below coldBelowC it runs coldFrom to coldTo, and otherwise it's off.
@@ -84,8 +77,19 @@ function sanitizedClimate(value, hour) {
     hotAboveC: hot ? hot.limit : null, hotFrom: hot ? hot.from : 11, hotTo: hot ? hot.to : 17,
     coldBelowC: cold ? cold.limit : null, coldFrom: cold ? cold.from : 7, coldTo: cold ? cold.to : 12 };
 }
+// Prices that differ from the usual grid price: whole hours, no overlaps, in time order.
+function sanitizedPrices(value) {
+  const out = [];
+  for (const p of Array.isArray(value) ? value : []) {
+    if (out.length >= PRICE_LIMIT) break;
+    if (!p || typeof p !== 'object' || !Number.isInteger(p.from) || !Number.isInteger(p.to) || p.from < 0 || p.to > 24 || p.to <= p.from || !inRange(p.cents, 0, 1000)) continue;
+    if (out.some(q => p.from < q.to && q.from < p.to)) continue;
+    out.push({ from: p.from, to: p.to, cents: p.cents });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
 function sanitizedConfig(value) {
-  const result = { ...DEFAULTS, loads: [] };
+  const result = { ...DEFAULTS, prices: [], loads: [] };
   if (!value || typeof value !== 'object') return result;
   for (const [, key, min, max] of FIELD_RULES) {
     const v = value[key];
@@ -95,6 +99,7 @@ function sanitizedConfig(value) {
   if (coords) Object.assign(result, coords);
   result.locationName = cleanText(value.locationName, 80);
   result.configured = value.configured == null ? !!coords : !!value.configured && !!coords;
+  result.prices = sanitizedPrices(value.prices);
   result.loads = Array.isArray(value.loads) ? value.loads.map(sanitizedLoad).filter(Boolean).slice(0, LOAD_LIMIT) : [];
   return result;
 }
@@ -115,18 +120,13 @@ function fmtTime(h) {
   return CLOCK.format(new Date(Date.UTC(2000, 0, 1, 0, m))).replace(/\s?([AP])\.?M\.?$/i, (s, x) => ` ${x.toLowerCase()}m`).replace(/:00 ([ap]m)$/, ' $1');
 }
 function fmtSpan(a, b) { return `${fmtTime(a)} to ${fmtTime(b)}`; }
-function fmtDuration(hours) {
-  const minutes = Math.round(hours * 60), h = Math.floor(minutes / 60), m = minutes % 60;
-  return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
-}
+function fmtCents(c) { return `${Number.isInteger(c) ? c : c.toFixed(1)}¢`; }
 function fmtKwh(v) { return v >= 10 ? String(Math.round(v)) : v.toFixed(1); }
 function dayName(iso) { return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }); }
 function dayLong(iso) { return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
 function dayDate(iso) { return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
-function dayInSentence(iso) { const l = dayLabel(iso); return l === 'Today' || l === 'Tomorrow' ? l.toLowerCase() : l; }
 function dayLabel(iso) { const today = siteTodayStr(); return iso === today ? 'Today' : iso === shiftDate(today, 1) ? 'Tomorrow' : dayName(iso); }
 function defaultAzimuth(lat) { return lat >= 0 ? 0 : 180; }
-function wmoKind(code) { return code <= 1 ? 'sun' : code === 2 ? 'partly' : code === 3 || (code >= 45 && code <= 48) ? 'cloud' : code >= 95 ? 'storm' : 'rain'; }
 function wmoLabel(code) { return code <= 0 ? 'Clear' : code <= 2 ? 'Partly cloudy' : code === 3 ? 'Overcast' : code <= 48 ? 'Foggy' : code <= 67 ? 'Rain' : code <= 77 ? 'Snow' : code < 95 ? 'Showers' : 'Thunderstorms'; }
 
 // ==== Forecast data
@@ -202,38 +202,63 @@ function buildDays(data, cfg) {
     };
   });
 }
-function remainingEnergy(rows, fromHour) {
-  return rows.reduce((sum, r) => sum + r.kw * Math.max(0, Math.min(1, r.hour - Math.max(fromHour, r.hour - 1))), 0);
+// On a day like this the inverter's total reads low for a reason that isn't the panels, so it can't
+// be used to tune the forecast. Nothing you run is assumed.
+function exportCapped(rows, cfg) {
+  const total = rows.reduce((sum, r) => sum + r.kw, 0);
+  return total > 0 && planDay(rows, { ...cfg, loads: [] }).lostKwh > total * 0.03;
 }
 
-// ==== Planning, in quarter hours. Slot i covers i/4 to (i+1)/4.
+// ==== Good hours, in quarter hours. Slot i covers i/4 to (i+1)/4.
+// The app recommends hours for each thing you run. It never knows, or asks, whether you ran it.
 const SLOTS = 96;
-function solarSlots(rows) {
-  const byHour = new Map(rows.map(r => [r.hour, r.kw]));
-  return Array.from({ length: SLOTS }, (_, i) => byHour.get(Math.floor(i / 4) + 1) || 0);
+// A sunny forecast can be wrong, so forecast sun is only half trusted: hours that are both sunny
+// and cheap win over hours that are just sunny.
+const SUN_TRUST = 0.5;
+// Hours near the best run count as good too, up to this many times the cost of its best quarter hour.
+const GOOD_ENOUGH = 1.6;
+function centsAt(cfg, h) {
+  const p = (cfg.prices || []).find(x => h >= x.from && h < x.to);
+  return p ? p.cents : cfg.gridCents;
 }
-function spareSlots(rows, baseKw, fromHour = 0) {
-  // Slots that have already ended count as nothing; the slot under way counts in full.
-  return solarSlots(rows).map((kw, i) => (i + 1) / 4 <= fromHour + 1e-9 ? 0 : Math.max(0, kw - baseKw));
-}
-// The longest stretch where spare power stays at or above 60% of the day's best (and at least 1 kW).
-function bestWindow(spare) {
-  const peak = Math.max(0, ...spare);
-  if (peak < 1) return null;
-  const limit = Math.max(1, peak * 0.6);
-  let best = null, start = -1;
-  for (let i = 0; i <= SLOTS; i++) {
-    if (i < SLOTS && spare[i] >= limit) { if (start < 0) start = i; continue; }
-    if (start >= 0 && (!best || i - start > best.end - best.start)) best = { start, end: i };
-    start = -1;
+// The day's prices as bands, with neighbours at the same price joined. Empty when none are set.
+function priceBands(cfg) {
+  const bands = [];
+  for (let h = 0; h < 24; h++) {
+    const cents = centsAt(cfg, h), last = bands[bands.length - 1];
+    if (last && last.cents === cents) last.to = h + 1; else bands.push({ from: h, to: h + 1, cents });
   }
-  return best && { start: best.start / 4, end: best.end / 4, peakKw: peak };
+  return bands.some(b => b.cents > 0) ? bands : [];
 }
-function planDay(rows, cfg, fromHour = 0) {
-  const spare = spareSlots(rows, cfg.baseKw, fromHour);
-  const before = spare.slice();
-  const items = [];
-  const loads = cfg.loads || [];
+function spareSlots(rows, baseKw) {
+  const byHour = new Map(rows.map(r => [r.hour, r.kw]));
+  return Array.from({ length: SLOTS }, (_, i) => Math.max(0, (byHour.get(Math.floor(i / 4) + 1) || 0) - baseKw));
+}
+// The cheapest run for a load inside its allowed hours, and the good hours around that run.
+function goodHours(load, spare, cfg) {
+  const first = Math.round(load.from * 4), last = Math.round(load.to * 4), priced = priceBands(cfg).length > 0;
+  const need = load.kind === 'car' ? (load.kwh > 0 ? Math.ceil(load.kwh / load.kw * 4) : 4) : Math.round(load.hours * 4);
+  const length = Math.max(1, Math.min(last - first, need));
+  const cost = i => {
+    const sun = spare[i] >= (load.minKw || 0) ? Math.min(1, spare[i] / load.kw) * SUN_TRUST : 0;
+    return (priced ? centsAt(cfg, i / 4) : 1) * (1 - sun) + (priced ? cfg.feedInCents : 0) * sun;
+  };
+  let best = null;
+  for (let s = first; s + length <= last; s++) {
+    let total = 0, sun = 0;
+    for (let i = s; i < s + length; i++) { total += cost(i); sun += spare[i]; }
+    // Equal cost: take the run with more sun, then the earlier one.
+    if (!best || total < best.total - 1e-6 || (total < best.total + 1e-6 && sun > best.sun + 1e-6)) best = { run: s, total, sun };
+  }
+  let start = best.run, end = best.run + length, low = Infinity;
+  for (let i = start; i < end; i++) low = Math.min(low, cost(i));
+  const limit = low * GOOD_ENOUGH + 1e-9;
+  while (start > first && cost(start - 1) <= limit) start--;
+  while (end < last && cost(end) <= limit) end++;
+  return { run: best.run, length, start: start / 4, end: end / 4 };
+}
+function planDay(rows, cfg) {
+  const before = spareSlots(rows, cfg.baseKw), left = before.slice(), items = [], loads = cfg.loads || [];
   // Heating and cooling runs at set times when the forecast calls for it, so it goes first.
   loads.forEach((load, index) => {
     if (load.kind !== 'climate') return;
@@ -241,101 +266,44 @@ function planDay(rows, cfg, fromHour = 0) {
     const temps = (from, to) => rows.filter(r => r.hour >= from && r.hour <= to && Number.isFinite(r.temp)).map(r => r.temp);
     const hotT = load.hotAboveC !== null ? temps(load.hotFrom, load.hotTo) : [], coldT = load.coldBelowC !== null ? temps(load.coldFrom, load.coldTo) : [];
     if (!hotT.length && !coldT.length) { items.push({ load, index, status: 'unknown' }); return; }
-    const hottest = hotT.length ? Math.max(...hotT) : null, coldest = coldT.length ? Math.min(...coldT) : null;
-    const mode = hottest !== null && hottest > load.hotAboveC ? 'hot' : coldest !== null && coldest < load.coldBelowC ? 'cold' : null;
+    const mode = hotT.length && Math.max(...hotT) > load.hotAboveC ? 'hot' : coldT.length && Math.min(...coldT) < load.coldBelowC ? 'cold' : null;
     if (!mode) { items.push({ load, index, status: 'off' }); return; }
-    const from = mode === 'hot' ? load.hotFrom : load.coldFrom, to = mode === 'hot' ? load.hotTo : load.coldTo;
-    const a = Math.max(from * 4, Math.ceil(fromHour * 4)), b = to * 4;
-    if (b <= a) { items.push({ load, index, status: 'passed', mode }); return; }
-    let cover = 0;
-    for (let i = a; i < b; i++) { const used = Math.min(load.kw, spare[i]); cover += used; spare[i] -= used; }
-    const kwh = load.kw * (b - a) / 4, solarKwh = cover / 4;
-    items.push({ load, index, status: 'ok', mode, temp: mode === 'hot' ? hottest : coldest, start: a / 4, end: b / 4, kwh, solarKwh,
-      share: kwh > 0 ? solarKwh / kwh : 0, gridKwh: Math.max(0, kwh - solarKwh) });
+    const start = mode === 'hot' ? load.hotFrom : load.coldFrom, end = mode === 'hot' ? load.hotTo : load.coldTo;
+    for (let i = start * 4; i < end * 4; i++) left[i] -= Math.min(load.kw, left[i]);
+    items.push({ load, index, status: 'ok', mode, start, end });
   });
-  // The best hours for big loads are what's left once heating or cooling has run.
-  const afterClimate = spare.slice();
-  loads.forEach((load, index) => {
-    if (load.kind !== 'fixed') return;
-    const dur = Math.round(load.hours * 4), first = Math.max(Math.ceil(load.from * 4), Math.ceil(fromHour * 4)), last = Math.floor(load.to * 4) - dur;
-    if (last < first) { items.push({ load, index, status: Math.floor(load.to * 4) <= Math.ceil(fromHour * 4) ? 'passed' : 'short' }); return; }
-    // Power in each quarter-hour of the run: a start-up surge first, if it has one.
-    const surge = load.startKw > load.kw ? Math.min(dur, Math.round((load.startHours || 0) * 4)) : 0;
-    const power = k => (k < surge ? load.startKw : load.kw);
-    let bestStart = first, bestCover = -1;
-    for (let s = first; s <= last; s++) {
-      let cover = 0;
-      for (let k = 0; k < dur; k++) cover += Math.min(power(k), spare[s + k]);
-      if (cover > bestCover + 1e-9) { bestCover = cover; bestStart = s; }
+  // What's really spare: after background use, and after heating or cooling.
+  const spare = left.slice();
+  // Good hours don't depend on the other things you run. The savings estimate below does share out
+  // the sun: appliances first, in your order, and a car takes what's left.
+  for (const kind of ['fixed', 'car']) loads.forEach((load, index) => {
+    if (load.kind !== kind) return;
+    const good = goodHours(load, spare, cfg), item = { load, index, status: 'ok', start: good.start, end: good.end };
+    if (kind === 'fixed') {
+      for (let i = good.run; i < good.run + good.length; i++) left[i] -= Math.min(load.kw, left[i]);
+    } else {
+      const target = load.kwh > 0 ? load.kwh : Infinity;
+      item.sunKwh = 0;
+      for (let i = good.start * 4; i < good.end * 4 && item.sunKwh < target - 1e-9; i++) {
+        if (left[i] < Math.max(load.minKw, 0.05)) continue;
+        const kw = Math.min(load.kw, left[i], (target - item.sunKwh) * 4);
+        left[i] -= kw; item.sunKwh += kw / 4;
+      }
+      item.km = load.kmPerKwh > 0 ? item.sunKwh * load.kmPerKwh : null;
     }
-    let surgeCover = 0;
-    for (let k = 0; k < dur; k++) {
-      const used = Math.min(power(k), spare[bestStart + k]);
-      if (k < surge) surgeCover += used;
-      spare[bestStart + k] -= used;
-    }
-    let kwh = 0;
-    for (let k = 0; k < dur; k++) kwh += power(k) / 4;
-    const solarKwh = bestCover / 4;
-    items.push({ load, index, status: 'ok', start: bestStart / 4, end: (bestStart + dur) / 4, kwh, solarKwh, share: kwh > 0 ? solarKwh / kwh : 0,
-      surgeShare: surge ? surgeCover / (surge * load.startKw) : null });
+    items.push(item);
   });
-  loads.forEach((load, index) => {
-    if (load.kind !== 'car') return;
-    if (load.rest) { items.push({ load, index, status: 'rest' }); return; }
-    const lo = Math.max(Math.ceil(load.from * 4), 0), hi = Math.min(Math.floor(load.to * 4), SLOTS);
-    let energy = 0, startSlot = -1, endSlot = -1;
-    const target = load.kwh > 0 ? load.kwh : Infinity;
-    for (let i = lo; i < hi && energy < target - 1e-9; i++) {
-      if (spare[i] < Math.max(load.minKw, 0.05)) continue;
-      const kw = Math.min(load.kw, spare[i], (target - energy) * 4);
-      spare[i] -= kw; energy += kw / 4;
-      if (startSlot < 0) startSlot = i;
-      endSlot = i + 1;
-    }
-    if (startSlot < 0) { items.push({ load, index, status: hi <= Math.ceil(fromHour * 4) ? 'passed' : 'none' }); return; }
-    items.push({ load, index, status: 'ok', start: startSlot / 4, end: endSlot / 4, kwh: energy, solarKwh: energy, share: 1,
-      km: load.kmPerKwh > 0 ? energy * load.kmPerKwh : null, full: load.kwh > 0 && energy >= load.kwh - 0.05 });
+  items.sort((a, b) => (b.load.kind === 'climate') - (a.load.kind === 'climate') || a.index - b.index);
+  const cap = cfg.exportLimitKw > 0 ? cfg.exportLimitKw : Infinity;
+  let lostKwh = 0, usedKwh = 0, saved = 0;
+  before.forEach((kw, i) => {
+    const used = kw - left[i];
+    lostKwh += Math.max(0, kw - cap) / 4;
+    usedKwh += used / 4;
+    // Using sun saves the grid price at that hour, less what exporting it would have paid.
+    saved += (used * centsAt(cfg, i / 4) - (Math.min(cap, kw) - Math.min(cap, left[i])) * cfg.feedInCents) / 400;
   });
-  items.sort((a, b) => a.index - b.index);
-  const capped = s => s.reduce((sum, v) => sum + (cfg.exportLimitKw > 0 ? Math.max(0, v - cfg.exportLimitKw) : 0), 0) / 4;
-  const cappedBefore = capped(before), cappedAfter = capped(spare);
-  const usedKwh = items.reduce((sum, it) => sum + (it.status === 'ok' ? it.solarKwh : 0), 0);
-  const savings = cfg.gridCents > 0 ? usedKwh * Math.max(0, cfg.gridCents - cfg.feedInCents) / 100 : null;
-  return { items, cappedBefore, cappedAfter, usedKwh, savings, window: bestWindow(afterClimate) };
-}
-// Spare daytime energy for a car on each day, after the other loads.
-function carSpare(day, cfg, fromHour = 0) {
-  const car = (cfg.loads || []).find(l => l.kind === 'car');
-  if (!car) return null;
-  const plan = planDay(day.rows, { ...cfg, loads: (cfg.loads || []).map(l => l === car ? { ...l, kwh: 0 } : l) }, fromHour);
-  const item = plan.items.find(it => it.load.kind === 'car');
-  return item && item.status === 'ok' ? item.kwh : 0;
-}
-
-// A weekly car target goes to the days with the most spare sun after everything else, sunniest first.
-function weeklyCarPlan(days, cfg, fromHourOf) {
-  const car = (cfg.loads || []).find(l => l.kind === 'car');
-  if (!car || !(car.weeklyKwh > 0)) return null;
-  // Planned forward over the next 7 days from today; charging already done isn't known.
-  const week = days.slice(0, 7), target = car.weeklyKwh * Math.min(1, week.length / 7);
-  const ranked = week.map(d => ({ date: d.date, spare: carSpare(d, cfg, fromHourOf(d)) })).filter(e => e.spare >= 3)
-    .sort((a, b) => b.spare - a.spare || (a.date < b.date ? -1 : 1));
-  const plan = new Map();
-  let left = target;
-  for (const e of ranked) {
-    if (left < 0.5 || (plan.size && left < 3)) break;
-    const kwh = Math.min(e.spare, left);
-    plan.set(e.date, kwh); left -= kwh;
-  }
-  return { car, plan, target, left: Math.max(0, left) };
-}
-// The settings for one day, with the car's share of a weekly target (or a rest day).
-function dayConfig(cfg, week, date) {
-  if (!week) return cfg;
-  const kwh = week.plan.get(date) || 0;
-  const car = cfg.loads.find(l => l.kind === 'car');
-  return { ...cfg, loads: cfg.loads.map(l => (l === car ? (kwh > 0 ? { ...l, kwh } : { ...l, rest: true }) : l)) };
+  return { items, spare, usedKwh, lostKwh, savings: priceBands(cfg).length ? Math.max(0, saved) : null };
 }
 
 // ==== Daily log, for tuning the performance ratio from real inverter totals.
@@ -346,12 +314,13 @@ function sanitizedLog(value) {
   for (const [date, entry] of Object.entries(value).slice(-120)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !realDate(date) || !entry || typeof entry !== 'object') continue;
     const f = inRange(entry.f, 0, 100000) ? entry.f : null, a = inRange(entry.a, 0, 100000) ? entry.a : null, pr = inRange(entry.pr, 0.1, 1) ? entry.pr : null;
-    if (f !== null && pr !== null) out[date] = { f, a, pr };
+    // x marks a day the export limit was likely to cut short.
+    if (f !== null && pr !== null) out[date] = entry.x === 1 ? { f, a, pr, x: 1 } : { f, a, pr };
   }
   return out;
 }
 function suggestedRatio(log, pr) {
-  const used = Object.entries(log).filter(([, e]) => e.a !== null && e.a > 0 && e.f > 0 && Math.abs(e.pr - pr) < 1e-6).slice(-14);
+  const used = Object.entries(log).filter(([, e]) => !e.x && e.a !== null && e.a > 0 && e.f > 0 && Math.abs(e.pr - pr) < 1e-6).slice(-14);
   if (used.length < 3) return null;
   const actual = used.reduce((s, [, e]) => s + e.a, 0), forecast = used.reduce((s, [, e]) => s + e.f, 0);
   const ratio = Number((pr * actual / forecast).toFixed(3));
@@ -406,7 +375,9 @@ function calibrationEstimate(ratio, actual, forecast, days) {
 const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CACHE_TTL_MS = 6 * 3600 * 1000;
-const CONFIG_KEY = 'solar-forecast-config', CACHE_KEY = 'solar-forecast-cache';
+const CONFIG_KEY = 'solar-forecast-config', CACHE_KEY = 'solar-forecast-cache', THEME_KEY = 'solar-forecast-theme';
+// With data-setup="off" the host site's settings file is the only setup: nothing can be changed here.
+const managed = document.documentElement.dataset.setup === 'off';
 let config, draft, preset = null, allDays = [], selectedDayIdx = 0, autoPicked = false;
 let lastUpdated = 0, usingCache = false, refreshFailed = false, refreshing = false;
 let forecastGen = 0, forecastController, lastForecastSettings = '', lastForecastLat, lastForecastLon;
@@ -442,11 +413,11 @@ function readLog() { return sanitizedLog(readJSON(LOG_KEY)); }
 function updateFreshness() {
   const node = $('freshness');
   node.classList.toggle('offline', usingCache || refreshFailed);
-  if (refreshing) { node.textContent = 'updating…'; return; }
-  if (!lastUpdated) { node.textContent = config.configured ? 'waiting for the forecast' : 'set up your system'; return; }
+  if (refreshing) { node.textContent = 'Updating…'; return; }
+  if (!lastUpdated) { node.textContent = config.configured ? 'Waiting for the forecast' : ''; return; }
   const minutes = Math.max(0, Math.floor((Date.now() - lastUpdated) / 60000));
   const age = minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
-  node.textContent = `${usingCache ? 'offline, ' : refreshFailed ? 'saved, ' : 'updated '}${age}`;
+  node.textContent = `${usingCache ? 'Offline, updated' : refreshFailed ? "Couldn't update, last" : 'Updated'} ${age}`;
   node.title = `Last successful update: ${new Date(lastUpdated).toLocaleString()}`;
 }
 
@@ -465,87 +436,71 @@ function processData(data) {
   autoPicked = true;
   selectedDayIdx = Math.max(0, allDays.findIndex(d => d.date === target));
   recordForecast();
-  $('locationLabel').textContent = config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`;
+  showLocation();
   $('emptyChart').classList.add('hidden');
   renderAll();
 }
+function showLocation() { $('locationLabel').textContent = config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`; }
 function recordForecast() {
+  if (managed) return;
   const today = allDays.find(d => d.date === siteTodayStr());
   if (!today) return;
   const log = readLog();
-  log[today.date] = { f: Number(today.totalKwh.toFixed(2)), a: log[today.date]?.a ?? null, pr: config.pr };
+  const entry = { f: Number(today.totalKwh.toFixed(2)), a: log[today.date]?.a ?? null, pr: config.pr };
+  log[today.date] = exportCapped(today.rows, config) ? { ...entry, x: 1 } : entry;
   writeJSON(LOG_KEY, log);
 }
-function renderAll() { renderDays(); renderSelectedDay(); renderWeek(); renderLog(); }
+function renderAll() { renderDays(); renderSelectedDay(); renderLog(); }
 
-function fromHourFor(day) { return day.date === siteTodayStr() ? siteNowH() : day.date < siteTodayStr() ? 24 : 0; }
 function sparkPath(rows, w, h) {
   const max = Math.max(config.inverterKw, 0.1);
-  const pts = rows.filter(r => r.hour >= 5 && r.hour <= 22).map(r => [((r.hour - 5.5) / 16) * w, h - (r.kw / max) * (h - 2)]);
+  const pts = rows.filter(r => r.hour >= 5 && r.hour <= 22).map(r => [((r.hour - 5) / 17) * w, h - (r.kw / max) * (h - 1)]);
   if (!pts.length) return '';
   return `M${pts[0][0].toFixed(1)},${h} ` + pts.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ` L${pts[pts.length - 1][0].toFixed(1)},${h} Z`;
 }
-function maxTotal() { return Math.max(1, ...allDays.map(d => d.hiKwh ?? d.totalKwh)); }
 function renderDays() {
-  const strip = $('weeklyScroll'), oldScroll = strip.scrollLeft, best = maxTotal();
+  const strip = $('weeklyScroll'), oldScroll = strip.scrollLeft, best = Math.max(1, ...allDays.map(d => d.totalKwh)), today = siteTodayStr();
   strip.replaceChildren();
   allDays.forEach((day, i) => {
     const chip = el('button', 'day-chip' + (day.totalKwh < best * 0.55 ? ' dull' : ''));
     chip.type = 'button';
     chip.setAttribute('aria-pressed', String(i === selectedDayIdx));
     chip.setAttribute('aria-label', `${dayLabel(day.date)}, ${dayDate(day.date)}, about ${fmtKwh(day.totalKwh)} kilowatt hours`);
-    const spark = svg('svg', { class: 'day-spark', viewBox: '0 0 60 24', 'aria-hidden': 'true' });
-    spark.append(svg('path', { d: sparkPath(day.rows, 60, 24) }));
-    chip.append(el('span', 'day-name', dayLabel(day.date)), spark, el('span', 'day-kwh', fmtKwh(day.totalKwh)));
-    chip.addEventListener('click', () => selectDay(i, true));
+    const spark = svg('svg', { class: 'day-spark', viewBox: '0 0 40 18', 'aria-hidden': 'true' });
+    spark.append(svg('path', { d: sparkPath(day.rows, 40, 18) }));
+    chip.append(el('span', 'day-name', day.date === today ? 'Today' : dayName(day.date)), spark, el('span', 'day-kwh', fmtKwh(day.totalKwh)));
+    chip.addEventListener('click', () => selectDay(i));
     strip.append(chip);
   });
   strip.scrollLeft = oldScroll;
 }
-function selectDay(i, focus) {
+function selectDay(i) {
   selectedDayIdx = i; chartPick = -1;
-  renderDays(); renderSelectedDay(); renderWeek();
-  if (focus) $('weeklyScroll').children[i]?.focus({ preventScroll: true });
+  renderDays(); renderSelectedDay();
+  $('weeklyScroll').children[i]?.focus({ preventScroll: true });
 }
 
 function renderSelectedDay() {
   const day = allDays[selectedDayIdx]; if (!day) return;
-  const today = siteTodayStr(), isToday = day.date === today, past = day.date < today, now = siteNowH();
-  const week = currentWeek();
-  const from = fromHourFor(day), plan = planDay(day.rows, dayConfig(config, week, day.date), from);
-  const weather = `${wmoLabel(day.wCode)}${day.tMin != null && day.tMax != null ? `, ${Math.round(day.tMin)}° to ${Math.round(day.tMax)}°` : ''}`;
-  const label = dayLabel(day.date);
-  $('heroDate').textContent = `${label === 'Today' || label === 'Tomorrow' ? `${label}, ${dayDate(day.date)}` : dayLong(day.date)} · ${weather}`;
-  let title, sub = '';
-  const w = plan.window;
-  if (past) title = 'This day has passed';
-  else if (w && isToday && now >= w.start && now < w.end) title = `Good time for big loads, until ${fmtTime(w.end)}`;
-  else if (w) title = `Run big loads ${fmtSpan(w.start, w.end)}`;
-  else if (isToday && day.sunsetH !== null && now > day.sunsetH - 1) {
-    title = "Today's sunny hours are over";
-    const tomorrow = allDays.find(d => d.date === shiftDate(today, 1));
-    const tw = tomorrow && planDay(tomorrow.rows, dayConfig(config, week, tomorrow.date), 0).window;
-    if (tomorrow) sub = `Tomorrow: about ${fmtKwh(tomorrow.totalKwh)} kWh${tw ? `, best ${fmtSpan(tw.start, tw.end)}` : ''}.`;
-  } else {
-    title = isToday ? 'Not much spare sun left today' : 'Not much spare sun';
-    const better = allDays.filter(d => d.date > day.date && d.date >= today).sort((a, b) => b.totalKwh - a.totalKwh)[0];
-    if (better && better.totalKwh > day.totalKwh * 1.4) sub = `${dayLabel(better.date)} looks better: about ${fmtKwh(better.totalKwh)} kWh.`;
-  }
-  $('heroTitle').textContent = title;
-  $('heroSub').textContent = sub; $('heroSub').classList.toggle('hidden', !sub);
+  const today = siteTodayStr(), isToday = day.date === today, now = siteNowH();
+  const plan = planDay(day.rows, config), label = dayLabel(day.date);
+  $('dayTitle').textContent = label === 'Today' || label === 'Tomorrow' ? `${label}, ${dayDate(day.date)}` : dayLong(day.date);
+  $('dayWeather').textContent = `${wmoLabel(day.wCode)}${day.tMin != null && day.tMax != null ? `, ${Math.round(day.tMin)}° to ${Math.round(day.tMax)}°` : ''}`;
   $('dailyKwh').textContent = fmtKwh(day.totalKwh);
-  $('dailyRange').textContent = day.loKwh !== null ? `likely ${fmtKwh(day.loKwh)} to ${fmtKwh(day.hiKwh)}` : 'whole day';
-  const spare = spareSlots(day.rows, config.baseKw, 0);
-  if (isToday && now < (day.sunsetH ?? 21)) {
-    const v = spare[Math.min(SLOTS - 1, Math.floor(now * 4))];
-    $('sideValue').textContent = v.toFixed(1); $('sideUnit').textContent = 'kW'; $('sideLabel').textContent = 'spare now';
-  } else {
-    const peak = spare.reduce((b, v, i) => v > b.v ? { v, i } : b, { v: 0, i: 48 });
-    $('sideValue').textContent = peak.v.toFixed(1); $('sideUnit').textContent = 'kW';
-    $('sideLabel').textContent = peak.v > 0 ? `spare at best, ${fmtTime(peak.i / 4)}` : 'spare at best';
-  }
-  renderChart(day, plan, isToday, now);
-  renderPlan(day, plan, past);
+  $('dailyRange').textContent = day.loKwh !== null ? `kWh, likely ${fmtKwh(day.loKwh)} to ${fmtKwh(day.hiKwh)}` : 'kWh';
+  const sunUp = isToday && now < (day.sunsetH ?? 21);
+  $('spareStat').classList.toggle('hidden', !sunUp);
+  if (sunUp) $('spareNow').textContent = plan.spare[Math.min(SLOTS - 1, Math.floor(now * 4))].toFixed(1);
+  // The chart and the bars under it share one time axis.
+  const shown = plan.items.filter(it => it.status === 'ok');
+  const sunny = day.rows.filter(r => r.kw > 0.01);
+  const axis = {
+    from: Math.min(6, Math.floor(day.sunriseH ?? 6), sunny.length ? sunny[0].hour - 1 : 6, ...shown.map(it => Math.floor(it.start))),
+    to: Math.max(21, Math.ceil(day.sunsetH ?? 21), sunny.length ? sunny[sunny.length - 1].hour : 21, ...shown.map(it => Math.ceil(it.end))),
+  };
+  renderChart(day, axis, isToday, now);
+  renderPlan(shown, axis, isToday ? now : day.date < today ? 24 : -1);
+  renderMore(day, plan);
 }
 
 function smoothPath(points) {
@@ -561,74 +516,51 @@ function smoothPath(points) {
   }
   return d;
 }
-function renderChart(day, plan, isToday, now) {
+function renderChart(day, axis, isToday, now) {
   // Draw at the chart's real width so text stays a readable size on a phone.
-  const W = Math.max(300, Math.min(1000, Math.round($('chart').clientWidth || 720)));
-  const top = 10, bottom = W < 560 ? 180 : 250, axisY = bottom + 18, laneTop = bottom + 32;
-  const lanes = plan.items.filter(it => it.status === 'ok');
-  const H = laneTop + (lanes.length ? lanes.length * 12 + 4 : 0);
-  const solarRows = day.rows.filter(r => r.kw > 0.01);
-  const h0 = Math.min(5, Math.floor(day.sunriseH ?? 5), solarRows.length ? solarRows[0].hour - 1 : 5);
-  const h1 = Math.max(21, Math.ceil(day.sunsetH ?? 21), solarRows.length ? solarRows[solarRows.length - 1].hour : 21);
-  const maxKw = Math.max(config.inverterKw, 0.5) * 1.1;
+  const W = Math.max(260, Math.min(1000, Math.round($('chart').clientWidth || 720)));
+  const bands = priceBands(config), h0 = axis.from, h1 = axis.to;
+  const top = 8, bottom = W < 560 ? 124 : 210, priceTop = bottom + 6, priceH = bands.length ? 24 : 0;
+  const axisY = priceTop + priceH + (bands.length ? 19 : 12), H = axisY + 6;
+  const maxKw = Math.max(config.inverterKw, 0.5) * 1.04;
   const x = h => ((h - h0) / (h1 - h0)) * W, y = kw => bottom - (Math.min(kw, maxKw) / maxKw) * (bottom - top);
   const rows = day.rows.filter(r => r.hour - 0.5 >= h0 - 1 && r.hour - 0.5 <= h1 + 1);
   if (rows.length < 2) { $('chart').replaceChildren(); $('chartReadout').textContent = 'No hourly forecast for this day.'; return; }
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-  if (plan.window) root.append(svg('rect', { class: 'c-window', x: x(plan.window.start), y: top, width: Math.max(1, x(plan.window.end) - x(plan.window.start)), height: bottom - top }));
-  const raw = maxKw / 5, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
-  for (let i = 1; i * step < maxKw; i++) {
-    const k = Number((i * step).toFixed(2));
-    root.append(svg('line', { class: 'c-grid', x1: 0, x2: W, y1: y(k), y2: y(k) }));
-    const t = svg('text', { class: 'c-text', x: W - 2, y: y(k) - 4, 'text-anchor': 'end' }); t.textContent = `${k} kW`; root.append(t);
-  }
-  const pts = key => rows.map(r => [x(r.hour - 0.5), y(r[key])]);
-  if (day.models > 1) {
-    const hi = pts('hi'), lo = pts('lo').reverse();
-    root.append(svg('path', { class: 'c-band', d: smoothPath(hi) + ' ' + smoothPath(lo).replace(/^M/, 'L') + ' Z' }));
-  }
-  const main = pts('kw');
+  const text = (cls, tx, ty, anchor, value) => { const t = svg('text', { class: cls, x: tx, y: ty, 'text-anchor': anchor }); t.textContent = value; root.append(t); };
+  const main = rows.map(r => [x(r.hour - 0.5), y(r.kw)]);
   root.append(svg('path', { class: 'c-area', d: `${smoothPath(main)} L${main[main.length - 1][0]},${bottom} L${main[0][0]},${bottom} Z` }));
   root.append(svg('path', { class: 'c-line', d: smoothPath(main) }));
-  if (config.baseKw > 0) root.append(svg('line', { class: 'c-base', x1: 0, x2: W, y1: y(config.baseKw), y2: y(config.baseKw) }));
-  if (config.exportLimitKw > 0 && config.baseKw + config.exportLimitKw < maxKw) {
-    const cy = y(config.baseKw + config.exportLimitKw);
-    root.append(svg('line', { class: 'c-cap', x1: 0, x2: W, y1: cy, y2: cy }));
-    const t = svg('text', { class: 'c-text', x: 4, y: cy - 4 }); t.textContent = 'export cap'; root.append(t);
-  }
   root.append(svg('line', { class: 'c-axis', x1: 0, x2: W, y1: bottom, y2: bottom }));
-  for (let h = Math.ceil(h0 / 3) * 3; h <= h1; h += 3) {
-    const t = svg('text', { class: 'c-text', x: x(h), y: axisY, 'text-anchor': h === h0 ? 'start' : h === h1 ? 'end' : 'middle' });
-    t.textContent = fmtTime(h).replace(/:00$/, ''); root.append(t);
+  // What grid power costs through the day: green is cheapest, red is dearest.
+  const cents = bands.map(b => b.cents), low = Math.min(...cents), high = Math.max(...cents);
+  for (const b of bands) {
+    const a = x(Math.max(b.from, h0)), z = x(Math.min(b.to, h1)); if (z - a < 1) continue;
+    const kind = low === high ? 'mid' : b.cents === low ? 'low' : b.cents === high ? 'high' : 'mid';
+    root.append(svg('rect', { class: `price-${kind}`, x: a + 1, y: priceTop, width: Math.max(1, z - a - 2), height: priceH, rx: 5 }));
+    if (z - a > 44) text('c-price', (a + z) / 2, priceTop + 17, 'middle', fmtCents(b.cents));
   }
-  if (plan.window) {
-    // Keep the label clear of the "now" label when now sits near the window's start.
-    const nearNow = isToday && Math.abs(x(now) - x(plan.window.start)) < 90;
-    const t = svg('text', nearNow ? { class: 'c-text-green', x: x(plan.window.end) - 5, y: top + 14, 'text-anchor': 'end' } : { class: 'c-text-green', x: x(plan.window.start) + 5, y: top + 14 });
-    t.textContent = 'best hours'; root.append(t);
-  }
-  lanes.forEach((it, i) => {
-    root.append(svg('rect', { class: it.load.kind === 'car' ? 'lane-car' : `lane-${it.index % 4}`, x: x(it.start), y: laneTop + i * 12, width: Math.max(3, x(it.end) - x(it.start)), height: 8, rx: 4 }));
-  });
+  for (let h = Math.ceil(h0 / 3) * 3; h <= h1; h += 3) text('c-text', x(h), axisY, x(h) < 18 ? 'start' : x(h) > W - 18 ? 'end' : 'middle', fmtTime(h));
   if (isToday && now >= h0 && now <= h1) {
-    root.append(svg('line', { class: 'c-now', x1: x(now), x2: x(now), y1: top, y2: H - 2 }));
-    const row = day.rows.find(r => now >= r.hour - 1 && now < r.hour);
-    if (row) root.append(svg('circle', { class: 'c-dot', cx: x(now), cy: y(row.kw), r: 5 }));
-    const t = svg('text', { class: 'c-text-strong', x: x(now) + 6, y: top + 32 }); t.textContent = 'now'; root.append(t);
+    root.append(svg('line', { class: 'c-now', x1: x(now), x2: x(now), y1: top, y2: bottom + 3 }));
+    const row = day.rows.find(r => now >= r.hour - 1 && now < r.hour), kw = row ? row.kw : 0;
+    root.append(svg('circle', { class: 'c-dot', cx: x(now), cy: y(kw), r: 5 }));
+    // On the taller side of the curve, under it when there's room.
+    const right = x(now) > W / 2;
+    text('c-text-strong', x(now) + (right ? -8 : 8), bottom - y(kw) > 34 ? bottom - 8 : top + 12, right ? 'end' : 'start', 'now');
   }
   const pick = svg('line', { class: 'c-pick hidden', x1: 0, x2: 0, y1: top, y2: bottom });
   root.append(pick);
   const chart = $('chart');
   chart.replaceChildren(root);
-  chart.setAttribute('aria-label', `${dayLabel(day.date)}: about ${fmtKwh(day.totalKwh)} kilowatt hours of solar. Use the left and right arrow keys to read each hour.`);
+  chart.setAttribute('aria-label', `${dayLabel(day.date)}: about ${fmtKwh(day.totalKwh)} kilowatt hours of solar${bands.length ? ', with the grid price through the day' : ''}. Use the left and right arrow keys to read each hour.`);
   const readable = rows.filter(r => r.hour - 1 >= h0 && r.hour <= h1);
   const read = index => {
     chartPick = Math.max(0, Math.min(readable.length - 1, index));
     const r = readable[chartPick]; if (!r) return;
     pick.setAttribute('x1', x(r.hour - 0.5)); pick.setAttribute('x2', x(r.hour - 0.5)); pick.classList.remove('hidden');
-    const spread = day.models > 1 && r.hi - r.lo > 0.05 ? ` (likely ${r.lo.toFixed(1)} to ${r.hi.toFixed(1)})` : '';
-    $('chartReadout').textContent = `${fmtSpan(r.hour - 1, r.hour)}: ${r.kw.toFixed(1)} kW${spread}${r.cloud !== null ? `, ${Math.round(r.cloud)}% cloud` : ''}`;
+    const spread = day.models > 1 && r.hi - r.lo > 0.05 ? ` (${r.lo.toFixed(1)} to ${r.hi.toFixed(1)})` : '';
+    $('chartReadout').textContent = `${fmtSpan(r.hour - 1, r.hour)}: ${r.kw.toFixed(1)} kW${spread}${bands.length ? `, grid ${fmtCents(centsAt(config, r.hour - 1))}` : ''}`;
   };
   const fromPointer = e => {
     const box = root.getBoundingClientRect(), h = h0 + ((e.clientX - box.left) / box.width) * (h1 - h0);
@@ -643,145 +575,43 @@ function renderChart(day, plan, isToday, now) {
     read(chartPick < 0 ? start : start + (e.key === 'ArrowRight' ? 1 : -1));
   };
   if (chartPick >= 0) read(chartPick);
-  else $('chartReadout').textContent = day.peakKw > 0 ? `Peak about ${day.peakKw.toFixed(1)} kW around ${fmtTime(day.peakHour)}. Tap the chart to read each hour.` : 'Little solar expected.';
-  $('legendRange').classList.toggle('hidden', !(day.models > 1));
+  else $('chartReadout').textContent = day.peakKw > 0 ? `Peak ${day.peakKw.toFixed(1)} kW around ${fmtTime(day.peakHour)}` : 'Little solar expected';
 }
 
-function climateRange(load) {
-  if (load.hotAboveC !== null && load.coldBelowC !== null) return ` between ${load.coldBelowC}° and ${load.hotAboveC}°`;
-  return load.hotAboveC !== null ? ` at or below ${load.hotAboveC}°` : ` at or above ${load.coldBelowC}°`;
-}
-let weekCache = null;
-function currentWeek() {
-  const today = siteTodayStr(), key = JSON.stringify([today, Math.floor(siteNowH() * 4), allDays.length && allDays[0].date, config]);
-  if (!weekCache || weekCache.key !== key || weekCache.days !== allDays || weekCache.cfg !== config) {
-    weekCache = { key, days: allDays, cfg: config, week: weeklyCarPlan(allDays.filter(d => d.date >= today), config, fromHourFor) };
-  }
-  return weekCache.week;
-}
-function renderPlan(day, plan, past) {
-  const list = $('planList');
+// One row per thing you run: its name, its good hours, and a bar under the same hours of the chart.
+function renderPlan(items, axis, now) {
+  const list = $('planList'), at = h => `${((h - axis.from) / (axis.to - axis.from)) * 100}%`;
   list.replaceChildren();
-  const has = (config.loads || []).length > 0;
-  $('planEmpty').classList.toggle('hidden', has);
-  $('planTitle').textContent = day.date === siteTodayStr() ? "Today's plan" : `${dayLabel(day.date)}'s plan`;
-  for (const it of plan.items) {
-    const li = el('li', 'plan-item');
-    const dot = el('span', `plan-dot ${it.load.kind === 'car' ? 'dot-car' : `dot-${it.index % 4}`}`);
-    const copy = el('div', 'plan-copy');
-    copy.append(el('div', 'plan-name', it.load.name));
-    let detail, badge, tone;
-    if (past || it.status === 'passed') { detail = 'Its hours have passed'; badge = '—'; tone = 'grey'; }
-    else if (it.status === 'short') { detail = 'Its allowed hours are too short'; badge = 'check'; tone = 'grey'; }
-    else if (it.status === 'none') { detail = `No spare sun at ${it.load.minKw} kW or more`; badge = 'grid'; tone = 'grey'; }
-    else if (it.status === 'rest') {
-      const week = currentWeek(), best = week ? [...week.plan.keys()].sort().map(dayInSentence) : [];
-      detail = best.length ? `Not needed today. Best days for your ${fmtKwh(it.load.weeklyKwh)} kWh a week: ${joinNames(best)}` : 'Not enough spare sun this week to plan charging';
-      badge = 'rest'; tone = 'grey';
-    }
-    else if (it.status === 'off') { detail = `Likely off: the forecast stays${climateRange(it.load)}`; badge = 'off'; tone = 'grey'; }
-    else if (it.status === 'unknown') { detail = 'No temperature forecast yet'; badge = '—'; tone = 'grey'; }
-    else if (it.load.kind === 'climate') {
-      detail = `${it.mode === 'hot' ? 'Hot' : 'Cold'} day, ${Math.round(it.temp)}°: likely on ${fmtSpan(it.start, it.end)} · ${it.load.kw} kW`;
-      if (it.gridKwh >= 0.5) detail += `. About ${fmtKwh(it.gridKwh)} kWh from the grid`;
-      const pct = Math.round(it.share * 100);
-      badge = pct >= 99 ? 'all solar' : `${pct}% solar`; tone = pct >= 99 ? 'green' : pct >= 50 ? 'amber' : 'grey';
-    }
-    else if (it.load.kind === 'car') {
-      detail = `${fmtSpan(it.start, it.end)} · about ${fmtKwh(it.kwh)} kWh${it.km ? `, ${Math.round(it.km / 5) * 5} km` : ''}${it.load.weeklyKwh ? ` of your ${fmtKwh(it.load.weeklyKwh)} kWh a week` : ''}`;
-      badge = 'all solar'; tone = 'green';
-    } else if (it.surgeShare !== null) {
-      detail = `Switch on ${fmtTime(it.start)} · ${it.load.startKw} kW for ${fmtDuration(it.load.startHours)}, then ${it.load.kw} kW until ${fmtTime(it.end)}`;
-      if (it.share < 0.5) detail += '. Not enough sun today: it will mostly run from the grid';
-      else if (it.surgeShare < 0.9) detail += '. Its start-up will partly draw from the grid';
-      const pct = Math.round(it.share * 100);
-      badge = pct >= 99 ? 'all solar' : `${pct}% solar`; tone = pct >= 99 ? 'green' : pct >= 50 ? 'amber' : 'grey';
-    } else {
-      detail = `${fmtSpan(it.start, it.end)} · ${it.load.kw} kW`;
-      const pct = Math.round(it.share * 100);
-      badge = pct >= 99 ? 'all solar' : `${pct}% solar`; tone = pct >= 99 ? 'green' : pct >= 50 ? 'amber' : 'grey';
-    }
-    copy.append(el('div', 'plan-detail', detail));
-    li.append(dot, copy, el('span', `badge badge-${tone}`, badge));
-    list.append(li);
+  $('planEmpty').classList.toggle('hidden', managed || (config.loads || []).length > 0);
+  for (const it of items) {
+    const climate = it.load.kind === 'climate', gone = now >= it.end, on = now >= it.start && !gone;
+    const li = el('li', `plan-item${climate ? ' climate' : ''}${gone ? ' gone' : on ? ' on' : ''}`);
+    const row = el('div', 'plan-row'), bar = el('div', 'plan-bar'), fill = el('span');
+    row.append(el('span', 'plan-name', it.load.name), el('span', 'plan-hours', `${climate ? 'Likely ' : ''}${fmtSpan(it.start, it.end)}`));
+    bar.setAttribute('aria-hidden', 'true');
+    fill.style.left = at(it.start); fill.style.width = `calc(${at(it.end)} - ${at(it.start)})`;
+    bar.append(fill); li.append(row, bar); list.append(li);
   }
-  const value = $('valueNote');
-  if (!past && plan.savings !== null && plan.usedKwh > 0.1) {
-    value.textContent = `Solar covers about ${fmtKwh(plan.usedKwh)} kWh of this plan. At ${config.gridCents}c from the grid${config.feedInCents ? ` and ${config.feedInCents}c feed-in` : ''}, that saves about $${plan.savings.toFixed(2)}.`;
-    value.classList.remove('hidden');
-  } else value.classList.add('hidden');
-  const cap = $('capNote');
-  if (!past && config.exportLimitKw > 0 && plan.cappedBefore > 0.2) {
-    const saved = plan.cappedBefore - plan.cappedAfter;
-    cap.textContent = `About ${fmtKwh(plan.cappedBefore)} kWh would hit your ${config.exportLimitKw} kW export limit and be lost.` + (saved > 0.2 ? ` This plan uses ${fmtKwh(saved)} kWh of it.` : ' Running more in the middle of the day would use it.');
-    cap.classList.remove('hidden');
-  } else cap.classList.add('hidden');
 }
-
-function weatherIcon(code) {
-  const kind = wmoKind(code), s = svg('svg', { class: 'wx', viewBox: '0 0 24 24', fill: 'none', 'stroke-width': 2, 'stroke-linecap': 'round', role: 'img', 'aria-label': wmoLabel(code) });
-  const cloud = 'M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 18z';
-  if (kind === 'sun') s.append(svg('circle', { class: 'wx-sun', cx: 12, cy: 12, r: 4 }), svg('path', { class: 'wx-sun', d: 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4' }));
-  else if (kind === 'partly') s.append(svg('circle', { class: 'wx-sun', cx: 9, cy: 8, r: 3.5 }), svg('path', { class: 'wx-cloud', d: 'M8 21h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8 21z' }));
-  else if (kind === 'cloud') s.append(svg('path', { class: 'wx-cloud', d: cloud }));
-  else s.append(svg('path', { class: 'wx-rain', d: 'M7 14h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.4A3.3 3.3 0 0 0 7 14z' }), svg('path', { class: 'wx-rain', d: kind === 'storm' ? 'M12 15l-2 4h4l-2 4' : 'M9 17l-1 3M13 17l-1 3M17 17l-1 3' }));
-  return s;
-}
-function joinNames(names) { return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`; }
-function renderWeek() {
-  const list = $('weekList'), best = maxTotal(), today = siteTodayStr();
-  list.replaceChildren();
-  let ranges = false;
-  allDays.forEach((day, i) => {
-    const li = el('li', 'week-item' + (i === selectedDayIdx ? ' selected' : '') + (day.totalKwh < best * 0.55 ? ' dull' : ''));
-    const name = el('div', 'week-day', dayLabel(day.date)); name.append(el('small', '', dayDate(day.date)));
-    const bar = el('div', 'week-bar'); bar.setAttribute('aria-hidden', 'true');
-    bar.append(el('span', 'track'));
-    if (day.loKwh !== null) {
-      ranges = true;
-      const r = el('span', 'range'); r.style.left = `${(day.loKwh / best) * 100}%`; r.style.width = `${Math.max(1, (day.hiKwh - day.loKwh) / best * 100)}%`; bar.append(r);
-    }
-    const v = el('span', 'value'); v.style.width = `${(day.totalKwh / best) * 100}%`; bar.append(v);
-    const num = el('div', 'week-num', fmtKwh(day.totalKwh));
-    if (day.loKwh !== null) num.append(el('small', '', `${fmtKwh(day.loKwh)}–${fmtKwh(day.hiKwh)}`));
-    li.append(name, weatherIcon(day.wCode), bar, num);
-    li.addEventListener('click', () => selectDay(i, false));
-    list.append(li);
-  });
-  $('rangeHelp').classList.toggle('hidden', !ranges);
-  const upcoming = allDays.filter(d => d.date >= today);
-  const advice = $('weekAdvice');
-  const car = (config.loads || []).find(l => l.kind === 'car');
-  let text = '';
-  if (upcoming.length > 1) {
-    const dull = upcoming.filter(d => d.totalKwh < best * 0.55).map(d => dayLabel(d.date));
-    const week = currentWeek();
-    if (week) {
-      const days = [...week.plan.keys()].sort().map(dayInSentence);
-      text = days.length ? `Best days to charge ${week.car.name} for your ${fmtKwh(week.car.weeklyKwh)} kWh a week: ${joinNames(days)}` : `Not enough spare sun this week for ${week.car.name}`;
-      text += week.left >= 1 && days.length ? `. The sun covers about ${fmtKwh(week.target - week.left)} kWh of it.` : '.';
-    } else if (car) {
-      const ranked = upcoming.map(d => ({ d, kwh: carSpare(d, config, fromHourFor(d)) })).filter(e => e.kwh >= 5).sort((a, b) => b.kwh - a.kwh).slice(0, 2);
-      if (ranked.length) text = `${car.name.toLowerCase() === 'car' ? 'Best days to charge the car' : `Best days for ${car.name}`}: ${joinNames(ranked.map(e => dayLabel(e.d.date)))}, with about ${fmtKwh(Math.min(...ranked.map(e => e.kwh)))} kWh or more of spare sun.`;
-    } else {
-      const sunniest = upcoming.slice().sort((a, b) => b.totalKwh - a.totalKwh).slice(0, 2);
-      text = `Sunniest: ${joinNames(sunniest.map(d => dayLabel(d.date)))}.`;
-    }
-    if (dull.length) text += ` ${joinNames(dull)} ${dull.length > 1 ? 'look' : 'looks'} cloudy.`;
-    const climate = (config.loads || []).find(l => l.kind === 'climate');
-    if (climate) {
-      const on = upcoming.map(d => ({ d, it: planDay(d.rows, { ...config, loads: [climate] }, 0).items[0] })).filter(e => e.it.status === 'ok' || (e.it.status === 'passed' && e.it.mode));
-      text += on.length ? ` ${climate.name} likely on ${joinNames(on.map(e => dayInSentence(e.d.date)))}.` : ` ${climate.name} likely off all week.`;
-    }
-  }
-  advice.textContent = text.trim(); advice.classList.toggle('hidden', !text);
+function renderMore(day, plan) {
+  const lines = [], runs = plan.items.filter(it => it.status === 'ok');
+  if (plan.savings !== null && runs.length && plan.usedKwh > 0.1) lines.push(`If these run in their hours, the sun covers about ${fmtKwh(plan.usedKwh)} kWh and saves you about $${plan.savings.toFixed(2)}.`);
+  const car = runs.find(it => it.load.kind === 'car');
+  if (car && car.sunKwh > 0.1) lines.push(`${car.load.name} could take about ${fmtKwh(car.sunKwh)} kWh of that${car.km ? `, or ${Math.round(car.km / 5) * 5} km` : ''}.`);
+  if (plan.lostKwh > 0.5) lines.push(`About ${fmtKwh(plan.lostKwh)} kWh would be lost to your ${config.exportLimitKw} kW export limit if none of them ran.`);
+  if (day.loKwh !== null) lines.push('The likely range comes from three weather models. A wide one means the weather could go either way.');
+  $('moreList').replaceChildren(...lines.map(t => el('p', '', t)));
+  $('more').classList.toggle('hidden', !lines.length);
 }
 
 function renderLog() {
+  if (managed) return;
   const card = $('logCard'), log = readLog(), today = siteTodayStr(), yesterday = shiftDate(today, -1);
   const todayDay = allDays.find(d => d.date === today);
   const lateToday = todayDay && todayDay.sunsetH !== null && siteNowH() >= todayDay.sunsetH - 1.5;
-  const target = log[yesterday] && log[yesterday].a === null && !lateToday ? yesterday : lateToday && log[today] ? today : null;
+  // A day the export limit cut short says nothing about the panels, so it isn't asked about.
+  const asks = d => log[d] && !log[d].x;
+  const target = asks(yesterday) && log[yesterday].a === null && !lateToday ? yesterday : lateToday && asks(today) ? today : null;
   const suggestion = suggestedRatio(log, config.pr);
   $('logMessage').textContent = logSaved;
   card.classList.toggle('hidden', !target && !suggestion && !logSaved);
@@ -793,7 +623,7 @@ function renderLog() {
   const use = $('useLogRatio');
   if (suggestion && Math.abs(suggestion.ratio - config.pr) >= 0.01) {
     const pct = Math.round(Math.abs(suggestion.diff) * 100);
-    $('logMessage').textContent = `Over ${suggestion.days} days, forecasts ran about ${pct}% ${suggestion.diff > 0 ? 'high' : 'low'}. Leave out days the export limit or shade cut short.`;
+    $('logMessage').textContent = `Over ${suggestion.days} days, forecasts ran about ${pct}% ${suggestion.diff > 0 ? 'high' : 'low'}. Leave out days that shade or downtime cut short.`;
     use.textContent = `Use ratio ${suggestion.ratio}`; use.classList.remove('hidden');
   } else { use.classList.add('hidden'); if (!target && !logSaved) card.classList.add('hidden'); }
 }
@@ -815,18 +645,18 @@ async function getJSON(url, signal) {
 }
 function clearForecast() {
   allDays = []; selectedDayIdx = 0; lastUpdated = 0; usingCache = false;
-  $('weeklyScroll').replaceChildren(); $('weekList').replaceChildren(); $('planList').replaceChildren(); $('chart').replaceChildren();
-  $('dailyKwh').textContent = '—'; $('sideValue').textContent = '—'; $('heroTitle').textContent = 'Waiting for the forecast';
-  for (const id of ['valueNote', 'capNote', 'weekAdvice', 'heroSub', 'logCard']) $(id).classList.add('hidden');
+  for (const id of ['weeklyScroll', 'planList', 'chart']) $(id).replaceChildren();
+  $('dailyKwh').textContent = '—'; $('dailyRange').textContent = 'kWh'; $('dayTitle').textContent = 'Waiting for the forecast'; $('dayWeather').textContent = '';
+  for (const id of ['spareStat', 'more', 'logCard']) $(id).classList.add('hidden');
 }
 async function fetchForecast() {
-  if (!validCoords(config.lat, config.lon)) { openSettings(); return; }
+  if (!validCoords(config.lat, config.lon)) { if (!managed) openSettings(); return; }
   const gen = ++forecastGen, settings = { ...config };
   if (allDays.length && lastForecastSettings !== forecastSettingsKey(settings)) clearForecast();
   forecastController?.abort(); forecastController = new AbortController();
   const controller = forecastController, timer = setTimeout(() => controller.abort(), 20000);
   refreshing = true; updateFreshness();
-  $('refreshBtn').disabled = true; $('refreshBtn').classList.add('busy');
+  $('refreshBtn').disabled = true;
   $('loadingOverlay').classList.toggle('hidden', allDays.length > 0); $('errorMsg').classList.add('hidden');
   try {
     let data;
@@ -853,7 +683,7 @@ async function fetchForecast() {
     }
   } finally {
     clearTimeout(timer);
-    if (gen === forecastGen) { refreshing = false; $('refreshBtn').disabled = false; $('refreshBtn').classList.remove('busy'); $('loadingOverlay').classList.add('hidden'); updateFreshness(); }
+    if (gen === forecastGen) { refreshing = false; $('refreshBtn').disabled = false; $('loadingOverlay').classList.add('hidden'); updateFreshness(); }
   }
 }
 // A host page may name a JSON file of starting settings in <meta name="pv-preset">. Only a file
@@ -962,8 +792,7 @@ function loadCard(load, index, count) {
   const grid = el('div', 'field-grid');
   if (load.kind === 'car') {
     grid.append(numberField('Most kW', load.kw, 0.05, 100, 'kw', 'Your charger.'), numberField('Least kW', load.minKw, 0, 100, 'minKw', 'Lowest charge rate.'),
-      numberField('kWh wanted', load.kwh, 0, 500, 'kwh', '0 = as much as the sun allows.'), numberField('km per kWh', load.kmPerKwh, 0, 20, 'kmPerKwh', '0 hides km.'),
-      numberField('kWh a week', load.weeklyKwh || 0, 0, 1000, 'weeklyKwh', 'Charge on the sunniest days only. 0 = every day.'));
+      numberField('kWh wanted', load.kwh, 0, 500, 'kwh', '0 = as much as the sun allows.'), numberField('km per kWh', load.kmPerKwh, 0, 20, 'kmPerKwh', '0 hides km.'));
   } else if (load.kind === 'climate') {
     grid.append(numberField('kW', load.kw, 0.05, 100, 'kw', 'While it runs.'),
       numberField('On when above °C', load.hotAboveC ?? '', -50, 60, 'hotAboveC', 'Blank = not for heat.'),
@@ -973,13 +802,31 @@ function loadCard(load, index, count) {
     card.append(top, grid);
     return card;
   } else {
-    grid.append(numberField('kW', load.kw, 0.05, 100, 'kw'), numberField('Hours', load.hours, 0.25, 24, 'hours'),
-      numberField('Start-up kW', load.startKw || 0, 0, 100, 'startKw', 'Higher draw when it starts. 0 = none.'),
-      numberField('Start-up hours', load.startHours || 0, 0, 24, 'startHours', 'How long that lasts, e.g. 0.5.'));
+    grid.append(numberField('kW', load.kw, 0.05, 100, 'kw'), numberField('Hours', load.hours, 0.25, 24, 'hours', 'How long it runs.'));
   }
   grid.append(hourField('Not before', load.from, 'from'), hourField('Done by', load.to, 'to'));
   card.append(top, grid);
   return card;
+}
+// Prices for the hours that differ from the usual grid price.
+function priceCard(price, index) {
+  const card = el('fieldset', 'load-card price-card'), grid = el('div', 'field-grid');
+  card.append(el('legend', '', 'Different price'));
+  const remove = el('button', 'secondary', 'Remove'); remove.type = 'button'; remove.setAttribute('aria-label', `Remove price ${index + 1}`);
+  remove.addEventListener('click', () => { collectPrices(); draft.prices.splice(index, 1); renderPriceEditor(); });
+  grid.append(hourField('From', price.from, 'from'), hourField('Until', price.to, 'to'), numberField('Price · c/kWh', price.cents, 0, 1000, 'cents'));
+  card.append(grid, remove);
+  return card;
+}
+function renderPriceEditor() {
+  $('priceList').replaceChildren(...draft.prices.map(priceCard));
+  $('addPrice').disabled = draft.prices.length >= PRICE_LIMIT;
+}
+function collectPrices() {
+  draft.prices = [...$('priceList').children].map(card => {
+    const field = key => card.querySelector(`[data-key="${key}"]`).value;
+    return { from: Number(field('from')), to: Number(field('to')), cents: field('cents').trim() === '' ? NaN : Number(field('cents')) };
+  });
 }
 function renderLoadEditor() {
   const list = $('loadList');
@@ -1011,12 +858,14 @@ function populateFields() {
   $('selectedLocation').textContent = draft.locationName || (validCoords(draft.lat, draft.lon) ? `${draft.lat.toFixed(2)}°, ${draft.lon.toFixed(2)}°` : '');
   $('selectedLocation').classList.toggle('hidden', !validCoords(draft.lat, draft.lon));
   $('presetSection').classList.toggle('hidden', !preset);
-  renderLoadEditor();
+  renderPriceEditor(); renderLoadEditor();
   updateFormulaGuide();
 }
+// A copy to edit, so nothing changes until it's saved.
+function editable(cfg) { return { ...cfg, prices: cfg.prices.map(p => ({ ...p })), loads: cfg.loads.map(l => ({ ...l })) }; }
 function openSettings() {
   if ($('configPanel').open) return;
-  draft = { ...config, loads: (config.loads || []).map(l => ({ ...l })) }; directionTouched = false; populateFields();
+  draft = editable(config); directionTouched = false; populateFields();
   $('settingsError').classList.add('hidden'); $('addressInput').value = ''; hideAcList(); backupMessage('');
   resetGuide(); $('configPanel').showModal(); $('settingsBody').scrollTop = 0;
 }
@@ -1036,13 +885,13 @@ function readFields() {
     input.removeAttribute('aria-invalid'); next[key] = value;
   }
   if (!validCoords(next.lat, next.lon)) { settingsError('Choose a location from search, or use your current location.', $('addressInput')); return null; }
+  collectPrices();
+  next.prices = sanitizedPrices(draft.prices);
+  if (next.prices.length !== draft.prices.length) { settingsError('Prices: each "From" must be before its "Until", the times can\'t overlap, and each needs a price from 0 to 1000.', $('priceList').querySelector('select')); return null; }
   collectLoads();
   const loads = [];
   for (const [i, raw] of draft.loads.entries()) {
     const clean = sanitizedLoad(raw), card = $('loadList').children[i];
-    if (clean && raw.kind !== 'car' && raw.startKw > 0 && !clean.startKw) {
-      settingsError(`${clean.name}: Start-up kW must be more than kW, and Start-up hours at least 0.25 and less than Hours. Use 0 for no start-up surge.`, card?.querySelector('input[data-key="startKw"]')); return null;
-    }
     if (!clean) {
       const why = raw.kind === 'car' ? 'check its kW and that "Not before" is earlier than "Done by"'
         : raw.kind === 'climate' ? 'check its kW, that each "from" is before its "until", and that the cold limit is below the hot one'
@@ -1076,10 +925,10 @@ async function loadBackup(file) {
   if (!confirm(`Replace your setup and daily log with the backup${from}? It has ${days} logged ${days === 1 ? 'day' : 'days'}.`)) return;
   const refetch = forecastSettingsKey(result.config) !== forecastSettingsKey(config) || !allDays.length;
   config = result.config; saveConfig(); writeJSON(LOG_KEY, result.log);
-  draft = { ...config, loads: config.loads.map(l => ({ ...l })) }; populateFields();
+  draft = editable(config); populateFields();
   $('settingsError').classList.add('hidden');
   backupMessage(`Restored your setup and ${days} logged ${days === 1 ? 'day' : 'days'}.`);
-  if (refetch) fetchForecast(); else { $('locationLabel').textContent = config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`; renderAll(); }
+  if (refetch) fetchForecast(); else { showLocation(); renderAll(); }
 }
 function closeSettings() { $('configPanel').close(); }
 function hideAcList() { $('acList').classList.add('hidden'); $('addressInput').setAttribute('aria-expanded', 'false'); $('addressInput').removeAttribute('aria-activedescendant'); acResults = []; acHighlight = -1; }
@@ -1184,7 +1033,12 @@ function wire() {
     collectLoads(); draft.loads.push({ ...p.load }); renderLoadEditor();
     $('loadList').lastElementChild?.querySelector('input')?.focus();
   });
-  $('resetPreset').addEventListener('click', () => { if (!preset) return; draft = { ...preset, loads: preset.loads.map(l => ({ ...l })) }; populateFields(); });
+  $('addPrice').addEventListener('click', () => {
+    collectPrices(); if (draft.prices.length >= PRICE_LIMIT) return;
+    draft.prices.push({ from: 16, to: 21, cents: Number($('cfgGrid').value) || 0 }); renderPriceEditor();
+    $('priceList').lastElementChild?.querySelector('select')?.focus();
+  });
+  $('resetPreset').addEventListener('click', () => { if (!preset) return; draft = editable(preset); populateFields(); });
   $('headerGear').addEventListener('click', openSettings);
   $('addLoadsBtn').addEventListener('click', () => { openSettings(); $('loadList').scrollIntoView({ block: 'center' }); });
   $('configClose').addEventListener('click', closeSettings);
@@ -1194,10 +1048,15 @@ function wire() {
     const next = readFields(); if (!next) return;
     const refetch = forecastSettingsKey(next) !== forecastSettingsKey(config) || !allDays.length;
     config = sanitizedConfig({ ...next, configured: true }); saveConfig(); closeSettings();
-    if (refetch) fetchForecast(); else { $('locationLabel').textContent = config.locationName || `${config.lat.toFixed(2)}°, ${config.lon.toFixed(2)}°`; renderAll(); }
+    if (refetch) fetchForecast(); else { showLocation(); renderAll(); }
   });
-  $('refreshBtn').addEventListener('click', () => fetchForecast());
-  $('emptyAction').addEventListener('click', () => { if (!config.configured) openSettings(); else fetchForecast(); });
+  $('refreshBtn').addEventListener('click', refresh);
+  $('emptyAction').addEventListener('click', () => { if (!config.configured && !managed) openSettings(); else refresh(); });
+  $('themeBtn').addEventListener('click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* blocked: it lasts until the page closes */ }
+    applyTheme(theme);
+  });
   $('saveActual').addEventListener('click', () => {
     const date = $('logCard').dataset.date, value = Number($('actualInput').value), log = readLog();
     if (!date || !log[date]) return;
@@ -1219,6 +1078,15 @@ function wire() {
   });
 }
 
+// Light unless the person has chosen dark here. theme.js sets it before the first paint.
+function applyTheme(theme) {
+  const dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#1f1813' : '#fbf5e9';
+  $('themeLabel').textContent = dark ? 'Light' : 'Dark';
+  $('themeBtn').setAttribute('aria-label', dark ? 'Switch to light' : 'Switch to dark');
+}
+
 function registerWorker() {
   if (document.documentElement.dataset.sw !== 'on' || !('serviceWorker' in navigator)) return;
   // Trusted Types (see the page's policy) allow this one script URL and nothing else.
@@ -1229,7 +1097,23 @@ function registerWorker() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!controlled) { controlled = true; return; } if (!reloaded) { reloaded = true; location.reload(); } });
 }
 
+// The host's settings always win. The saved copy is only for when they can't be read.
+async function useHostSettings() {
+  const latest = await loadPreset();
+  if (latest) { config = latest; saveConfig(); }
+}
+function noHostSettings() {
+  $('errorMsg').textContent = "Couldn't read this site's settings. Check your connection, or open the site again to sign in."; $('errorMsg').classList.remove('hidden');
+  $('emptyMessage').textContent = 'Your forecast will appear here.'; $('emptyAction').textContent = 'Try again';
+}
+async function refresh() {
+  if (refreshing) return;
+  if (managed) { await useHostSettings(); if (!config.configured) { noHostSettings(); return; } }
+  return fetchForecast();
+}
+
 async function start() {
+  applyTheme(document.documentElement.dataset.theme);
   wire();
   registerWorker();
   const saved = readJSON(CONFIG_KEY);
@@ -1239,8 +1123,11 @@ async function start() {
     saveConfig();
     try { localStorage.removeItem(CACHE_KEY); } catch (e) { /* blocked */ }
   }
-  preset = await loadPreset();
-  if (preset && !config.configured) { config = { ...preset }; saveConfig(); }
+  if (managed) await useHostSettings();
+  else {
+    preset = await loadPreset();
+    if (preset && !config.configured) { config = { ...preset }; saveConfig(); }
+  }
   if (config.configured) {
     const cached = getCachedData();
     if (cached) {
@@ -1249,14 +1136,14 @@ async function start() {
       catch (e) { lastUpdated = 0; usingCache = false; allDays = []; try { localStorage.removeItem(CACHE_KEY); } catch (x) { /* blocked */ } }
     }
     fetchForecast();
-  } else openSettings();
+  } else if (managed) noHostSettings(); else openSettings();
   setInterval(() => { updateFreshness(); if (allDays.length && !document.hidden) renderAll(); }, 60000);
   let resizeTimer, lastWidth = window.innerWidth;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (allDays.length && window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; renderSelectedDay(); } }, 150);
   });
-  setInterval(() => { if (config.configured && !refreshing) fetchForecast(); }, 30 * 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && config.configured && !refreshing && Date.now() - lastUpdated > 15 * 60000) fetchForecast(); });
+  setInterval(() => { if (config.configured) refresh(); }, 30 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && config.configured && Date.now() - lastUpdated > 15 * 60000) refresh(); });
 }
 if (typeof document !== 'undefined' && document.getElementById('configPanel')) start();
