@@ -5,10 +5,11 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
 const app = readFileSync(join(__dirname, '../app.js'), 'utf8');
+const theme = readFileSync(join(__dirname, '../theme.js'), 'utf8');
 const css = readFileSync(join(__dirname, '../app.css'), 'utf8');
 const workerSource = readFileSync(join(__dirname, '../sw.js'), 'utf8');
 const scope = 'https://example.test/pv-forecast/';
-const cacheName = `solar-forecast:${scope}:v14`;
+const cacheName = `solar-forecast:${scope}:v15`;
 
 // Reject markup sinks in the real autocomplete renderer. Only DOM-created
 // elements and text assignments may handle attacker-controlled place labels.
@@ -177,7 +178,7 @@ test('the page loads only its own files and allows no inline code', () => {
   const connect = csp.match(/connect-src ([^;]+)/)[1].split(' ');
   assert.deepEqual(connect.sort(), ["'self'", 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com', 'https://photon.komoot.io'].sort());
   assert.match(html, /<meta name="referrer" content="no-referrer">/);
-  assert.doesNotMatch(html, /<script(?![^>]*\ssrc="app\.js")[^>]*>/, 'only app.js is loaded as a script');
+  assert.doesNotMatch(html, /<script(?![^>]*\ssrc="(?:app|theme)\.js")[^>]*>/, 'only its own scripts are loaded');
   assert.doesNotMatch(html, /<style|\sstyle=|\son[a-z]+=/i, 'no inline styles or handlers');
   assert.doesNotMatch(html + css, /https?:\/\/(?!open-meteo\.com"|api\.open-meteo|geocoding-api\.open-meteo|photon\.komoot)/, 'nothing from other sites');
   assert.doesNotMatch(css, /@import|url\(/);
@@ -185,7 +186,7 @@ test('the page loads only its own files and allows no inline code', () => {
 
 test('the script has no HTML or code-string sinks', () => {
   for (const sink of [/\.innerHTML\s*=/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\(/, /new Function/, /setTimeout\(\s*['"`]/, /setAttribute\(\s*['"]on/]) {
-    assert.doesNotMatch(app, sink, String(sink));
+    assert.doesNotMatch(app + theme, sink, String(sink));
   }
 });
 
@@ -226,5 +227,20 @@ test('the service worker caches the app shell and nothing from other sites', asy
   await w.lifecycle('install');
   const added = w.added.map(r => typeof r === 'string' ? r : r.url);
   assert.ok(added.every(u => u.startsWith(scope)));
-  for (const file of ['index.html', 'app.js', 'app.css']) assert.ok(added.includes(scope + file), file);
+  for (const file of ['index.html', 'theme.js', 'app.js', 'app.css']) assert.ok(added.includes(scope + file), file);
+});
+
+test('a saved theme can only be light or dark, and light is the default', () => {
+  const themeFor = saved => {
+    const dataset = {};
+    vm.runInNewContext(theme, { document: { documentElement: { dataset } }, localStorage: { getItem() { if (saved instanceof Error) throw saved; return saved; } } });
+    return dataset.theme;
+  };
+  assert.equal(themeFor('dark'), 'dark');
+  for (const saved of [null, 'light', 'x"><img src=x>', new Error('blocked')]) assert.equal(themeFor(saved), 'light');
+});
+
+test('every file the page needs is in the package a host installs', () => {
+  const { files } = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8'));
+  for (const [, file] of html.matchAll(/(?:src|href)="([a-z0-9]+\.(?:js|css|json))"/g)) assert.ok(files.includes(file), file);
 });

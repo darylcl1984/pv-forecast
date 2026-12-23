@@ -4,6 +4,25 @@ Versioning: `1.0.x` bug fix · `1.x.0` new feature · `x.0.0` breaking change
 
 ---
 
+## [3.0.0] — 2026-12-24
+
+### Added
+- Prices by time of day, in Setup: hours that cost more or less than the usual grid price. The chart shows them under the sun, and the savings estimate uses the price at each hour.
+- A Light/Dark button. The app now starts in light and remembers the choice on the device, instead of following the system setting.
+- For sites that host the app: `data-setup="off"` makes the site's settings file the only setup, read afresh on each visit and refresh, and a place for a link back to the site.
+
+### Changed
+- One screen: the week, the day's numbers, the sun, the prices, and a labelled bar for each thing you run on the same time scale as the chart. The separate week list, headline and advice are gone. Savings, a car's share and energy lost to an export limit are under More about this day.
+- Good hours replace the plan's schedule. Each item shows the hours that are both sunny and cheap, the same all day, whatever has or hasn't run. This fixes items that said "Its allowed hours are too short" once their day was under way.
+- Spare power now takes off heating or cooling that's likely on.
+- Heating and cooling shows only on days the forecast calls for it.
+
+### Fixed
+- The daily log no longer asks about, or tunes from, days the export limit was likely to cut short. Those days made the panels look worse than they are.
+
+### Removed
+- The start-up surge and the weekly car target, which only made sense with a schedule. Saved settings and backups that have them still load.
+
 ## [2.3.0] — 2026-12-22
 
 ### Added

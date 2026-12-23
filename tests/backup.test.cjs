@@ -10,8 +10,9 @@ const context = vm.createContext({ Date, Intl, URLSearchParams, Math, JSON, Numb
 vm.runInContext(core, context);
 const run = code => vm.runInContext(code, context);
 const cfg = { lat: -33.8712, lon: 151.2093, locationName: 'Sydney', systemKw: 6.6, inverterKw: 5, configured: true,
+  prices: [{ from: 11, to: 15, cents: 9.9 }],
   loads: [{ kind: 'appliance', name: 'Dishwasher', kw: 1, hours: 1.5, from: 10, to: 16 }] };
-const log = { '2026-12-20': { f: 30, a: 28, pr: 0.8 }, '2026-12-21': { f: 32, a: null, pr: 0.8 } };
+const log = { '2026-12-19': { f: 40, a: 25, pr: 0.8, x: 1 }, '2026-12-20': { f: 30, a: 28, pr: 0.8 }, '2026-12-21': { f: 32, a: null, pr: 0.8 } };
 const backup = () => JSON.parse(JSON.stringify(run(`backupData(${JSON.stringify(cfg)}, ${JSON.stringify(log)}, '2026-12-22T01:00:00Z')`)));
 const read = value => run(`readBackup(${JSON.stringify(typeof value === 'string' ? value : JSON.stringify(value))})`);
 
@@ -25,6 +26,10 @@ test('a saved backup loads back to the same settings and log, with the location 
   assert.equal(result.saved, '2026-12-22');
   assert.deepEqual(JSON.parse(JSON.stringify(result.config)), file.config);
   assert.deepEqual(JSON.parse(JSON.stringify(result.log)), log);
+  assert.deepEqual(file.config.prices, cfg.prices);
+  // A backup from before prices by time of day still loads
+  const older = backup(); delete older.config.prices;
+  assert.deepEqual(JSON.parse(JSON.stringify(read(older).config.prices)), []);
 });
 
 test('anything that is not exactly a backup is refused', () => {

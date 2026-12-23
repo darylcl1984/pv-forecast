@@ -1,10 +1,11 @@
-// v14 — 2026-12-22. The app loads nothing from other sites, so only its own files are cached.
+// v15 — 2026-12-24. The app loads nothing from other sites, so only its own files are cached.
 // CacheStorage is shared by every app on an origin, including GitHub Pages.
 const CACHE_PREFIX = `solar-forecast:${self.registration.scope}:`;
-const CACHE_NAME = `${CACHE_PREFIX}v14`;
+const CACHE_NAME = `${CACHE_PREFIX}v15`;
 const SHELL_ASSETS = [
   './',
   './index.html',
+  './theme.js',
   './app.js',
   './app.css',
   './manifest.json',
@@ -19,8 +20,8 @@ const SHELL_ASSETS = [
 ].map(path => new URL(path, self.registration.scope).href);
 
 const STATIC_ASSETS = new Set(SHELL_ASSETS);
-// The page, script and styles are network-first so an update never mixes old and new files.
-const DOCUMENT_ASSETS = new Set(SHELL_ASSETS.slice(0, 4));
+// The page, scripts and styles are network-first so an update never mixes old and new files.
+const DOCUMENT_ASSETS = new Set(SHELL_ASSETS.slice(0, 5));
 
 self.addEventListener('install', event => {
   event.waitUntil(

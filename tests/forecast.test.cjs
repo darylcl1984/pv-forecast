@@ -29,12 +29,6 @@ test('manual calibration refuses too few days or implausible ratios', () => {
   assert.equal(run('calibrationEstimate(.8,81,90,3)'), .72);
   for (const input of ['.8,81,90,2', '.8,81,0,3', '.8,0,90,3', '.8,180,90,3', '.8,81,90,3.5']) assert.equal(run(`calibrationEstimate(${input})`), null);
 });
-test('remaining energy counts only the unused part of each preceding-hour sample', () => {
-  const c = environment(); c.rows = [{ hour: 10, kw: 4 }, { hour: 11, kw: 4 }, { hour: 12, kw: 4 }];
-  assert.equal(run('remainingEnergy(rows,0)', c), 12);
-  assert.equal(run('remainingEnergy(rows,10.5)', c), 6);
-  assert.equal(run('remainingEnergy(rows,24)', c), 0);
-});
 test('several weather models give a range, and suffixed daily fields are read', () => {
   const c = environment(); c.data = fixture({ days: 3 });
   const days = run('buildDays(data,cfg)', c);
@@ -59,53 +53,79 @@ test('midnight samples belong to the day before', () => {
   assert.equal(Number(days[0].totalKwh.toFixed(2)), 5.28);
   assert.equal(Number(days[1].totalKwh.toFixed(2)), 2.64);
 });
-test('a fixed load goes in the sunniest part of its allowed hours', () => {
+// Sun from 8 am to 4 pm unless said otherwise. Times come back as [start, end].
+const plan = (c, extra = {}) => { c.extra = extra; return run('planDay(rows, {...cfg, ...extra})', c); };
+const hours = item => [item.start, item.end];
+const TOU = { gridCents: 18.8, feedInCents: 1, prices: [{ from: 11, to: 15, cents: 9.9 }, { from: 16, to: 21, cents: 39.5 }] };
+const dish = { kind: 'fixed', name: 'Dishwasher', kw: 1, hours: 1.5, from: 9, to: 20 };
+test('with one price, good hours are the sunny ones', () => {
   const c = environment();
-  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 8 && i < 16 ? (i === 12 || i === 13 ? 4 : 2) : 0 }));
-  c.load = { kind: 'fixed', name: 'Pump', kw: 3, hours: 2, from: 6, to: 20 };
-  const plan = run('planDay(rows, {...cfg, loads:[load]}, 0)', c);
-  assert.equal(plan.items[0].start, 12); assert.equal(plan.items[0].end, 14);
-  assert.equal(plan.items[0].share, 1);
+  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 8 && i < 16 ? (i === 12 || i === 13 ? 4 : 1) : 0 }));
+  const pump = { kind: 'fixed', name: 'Pump', kw: 3, hours: 2, from: 6, to: 20 };
+  assert.deepEqual(hours(plan(c, { gridCents: 30, loads: [pump] }).items[0]), [12, 14]);
+  assert.deepEqual(hours(plan(c, { loads: [pump] }).items[0]), [12, 14], 'and with no price set');
 });
-test('loads respect their allowed hours and the time already gone', () => {
+test('with prices by time of day, good hours are both sunny and cheap', () => {
+  const c = environment(); c.rows = flatRows(5).map(r => ({ ...r, kw: r.hour > 7 && r.hour <= 19 ? 5 : 0 }));
+  assert.deepEqual(hours(plan(c, { ...TOU, loads: [dish] }).items[0]), [11, 15]);
+  // Six hours don't fit in the cheap four: they spill over beside them, never into the 4 pm peak.
+  const [from, to] = hours(plan(c, { ...TOU, loads: [{ ...dish, name: 'Pump', hours: 6 }] }).items[0]);
+  assert.ok(from >= 9 && from <= 11 && to >= 15 && to <= 16 && to - from >= 6, `${from} to ${to}`);
+});
+test('a day without sun still points at the cheap hours, clear of the peak', () => {
+  const c = environment(); c.rows = flatRows(0);
+  assert.deepEqual(hours(plan(c, { ...TOU, loads: [dish] }).items[0]), [11, 15]);
+});
+test('good hours stay inside the allowed hours, and are never too short for the run', () => {
   const c = environment(); c.rows = flatRows(3);
-  c.loads = [{ kind: 'fixed', name: 'A', kw: 1, hours: 2, from: 13, to: 15 }, { kind: 'fixed', name: 'B', kw: 1, hours: 1, from: 6, to: 9 }];
-  const plan = run('planDay(rows, {...cfg, loads}, 10)', c);
-  assert.equal(plan.items[0].start, 13);
-  assert.equal(plan.items[1].status, 'passed');
+  for (const load of [{ ...dish, hours: 2, from: 17, to: 19 }, { ...dish, hours: 1, from: 6, to: 9 }, { ...dish, hours: 24, from: 0, to: 24 }]) {
+    const [from, to] = hours(plan(c, { ...TOU, loads: [load] }).items[0]);
+    assert.ok(from >= load.from && to <= load.to && to - from >= load.hours, `${from} to ${to}`);
+  }
 });
-test('a car takes only spare sun at or above its lowest rate, after other loads', () => {
+test('good hours are the same all day: the plan takes no account of the time or of what has run', () => {
+  assert.equal(run('planDay.length'), 2);
+  const c = environment(); c.rows = flatRows(5);
+  const alone = hours(plan(c, { ...TOU, loads: [dish] }).items[0]);
+  assert.deepEqual(hours(plan(c, { ...TOU, loads: [{ ...dish, name: 'First', kw: 9, hours: 8 }, dish] }).items[1]), alone, 'one item never moves another');
+});
+test('a car takes the spare sun left in its good hours, at or above its lowest rate', () => {
   const c = environment(); c.rows = flatRows(3.4);
-  c.loads = [{ kind: 'fixed', name: 'A', kw: 1, hours: 8, from: 8, to: 16 }, { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 0, to: 24, kmPerKwh: 6 }];
-  const plan = run('planDay(rows, {...cfg, loads}, 0)', c);
-  const car = plan.items[1];
-  assert.equal(car.status, 'ok');
-  assert.equal(Number(car.kwh.toFixed(2)), 16); // (3.4 - 0.4 base - 1 pump) x 8 h
-  assert.equal(Number(car.km.toFixed(1)), 96);
-  c.loads[0].kw = 2;
-  assert.equal(run('planDay(rows, {...cfg, loads}, 0)', c).items[1].status, 'none');
+  const car = { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 8, to: 16, kmPerKwh: 6 };
+  const loads = [{ kind: 'fixed', name: 'A', kw: 1, hours: 8, from: 8, to: 16 }, car];
+  const item = plan(c, { loads }).items[1];
+  assert.equal(Number(item.sunKwh.toFixed(2)), 16); // (3.4 - 0.4 base - 1 pump) x 8 h
+  assert.equal(Number(item.km.toFixed(1)), 96);
+  loads[0].kw = 2;
+  assert.equal(plan(c, { loads }).items[1].sunKwh, 0);
+  assert.equal(Number(plan(c, { loads: [{ ...car, kwh: 10, kmPerKwh: 0 }] }).items[0].sunKwh.toFixed(2)), 10);
 });
-test('a car with a target stops when it is full', () => {
+test('savings use the price at each hour, less the feed-in given up', () => {
   const c = environment(); c.rows = flatRows(5);
-  c.loads = [{ kind: 'car', name: 'Car', kw: 7, minKw: 1, kwh: 10, from: 8, to: 18, kmPerKwh: 0 }];
-  const car = run('planDay(rows, {...cfg, loads}, 0)', c).items[0];
-  assert.equal(Number(car.kwh.toFixed(2)), 10); assert.equal(car.full, true); assert.equal(car.km, null);
+  const all = { kind: 'fixed', name: 'A', kw: 2, hours: 8, from: 8, to: 16 };
+  assert.equal(plan(c, { loads: [all] }).savings, null, 'no price, no savings line');
+  assert.equal(Number(plan(c, { gridCents: 30, feedInCents: 4, loads: [all] }).savings.toFixed(2)), 4.16); // 16 kWh x 26c
+  // 8 to 11 and 3 to 4 at 18.8c, 11 to 3 at 9.9c, all less 1c
+  assert.equal(Number(plan(c, { ...TOU, loads: [all] }).savings.toFixed(2)), Number(((4 * 2 * 17.8 + 4 * 2 * 8.9) / 100).toFixed(2)));
+  // Sun above the export limit would have earned nothing, so no feed-in is given up for it.
+  assert.equal(Number(plan(c, { gridCents: 30, feedInCents: 4, exportLimitKw: 2.6, loads: [all] }).savings.toFixed(2)), 4.8);
 });
-test('energy above the export limit is counted as lost, and the plan uses it first', () => {
+test('energy above the export limit is counted as lost, and marks the day as no use for tuning', () => {
   const c = environment(); c.rows = flatRows(5);
-  const none = run('planDay(rows, {...cfg, exportLimitKw: 3}, 0)', c);
-  assert.equal(Number(none.cappedBefore.toFixed(2)), 12.8); // (4.6 - 3) x 8 h
-  c.loads = [{ kind: 'fixed', name: 'A', kw: 2, hours: 8, from: 8, to: 16 }];
-  const used = run('planDay(rows, {...cfg, exportLimitKw: 3, gridCents: 30, feedInCents: 4, loads}, 0)', c);
-  assert.equal(Number(used.cappedAfter.toFixed(2)), 0);
-  assert.equal(Number(used.savings.toFixed(2)), 4.16); // 16 kWh x 26c
+  assert.equal(Number(plan(c, { exportLimitKw: 3 }).lostKwh.toFixed(2)), 12.8); // (4.6 - 3) x 8 h
+  assert.equal(plan(c).lostKwh, 0);
+  assert.equal(run('exportCapped(rows, {...cfg, exportLimitKw: 3})', c), true);
+  assert.equal(run('exportCapped(rows, {...cfg, exportLimitKw: 5})', c), false);
+  assert.equal(run('exportCapped(rows, cfg)', c), false);
 });
-test('no best window on a dull day', () => {
-  const c = environment(); c.rows = flatRows(1.2);
-  assert.equal(run('planDay(rows, cfg, 0).window', c), null);
-  c.rows = flatRows(4);
-  const w = run('planDay(rows, cfg, 0).window', c);
-  assert.equal(w.start, 8); assert.equal(w.end, 16);
+test('prices by time of day are whole hours, in order, without overlaps', () => {
+  const c = environment();
+  c.raw = [{ from: 16, to: 21, cents: 39.5 }, { from: 11, to: 15, cents: 9.9, evil: 1 }, { from: 14, to: 17, cents: 1 }, { from: 5, to: 5, cents: 1 }, { from: 1.5, to: 3, cents: 1 }, { from: 22, to: 25, cents: 1 }, { from: 1, to: 2, cents: '9' }, null];
+  assert.deepEqual(JSON.parse(JSON.stringify(run('sanitizedConfig({lat:0,lon:0,prices:raw}).prices', c))), [{ from: 11, to: 15, cents: 9.9 }, { from: 16, to: 21, cents: 39.5 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(run("sanitizedPrices('x')", c))), []);
+  c.tou = TOU;
+  assert.deepEqual(JSON.parse(JSON.stringify(run('priceBands({...cfg, ...tou}).map(b => [b.from, b.to, b.cents])', c))), [[0, 11, 18.8], [11, 15, 9.9], [15, 16, 18.8], [16, 21, 39.5], [21, 24, 18.8]]);
+  assert.equal(run('priceBands(cfg).length', c), 0);
 });
 test('saved settings are rounded to about 1 km and checked', () => {
   const s = run('sanitizedConfig({lat:-33.868765,lon:151.209876,tilt:0,azimuth:0,systemKw:-5,forecastDays:2.5,pr:9,configured:true})');
@@ -140,42 +160,19 @@ test('a tuned ratio needs three logged days made with the same ratio', () => {
   c.log['2026-12-04'] = { f: 50, a: 45, pr: .8 };
   assert.equal(run('suggestedRatio(log,.8).ratio', c), .72);
   assert.equal(run('suggestedRatio(log,.75)', c), null);
+  c.log['2026-12-05'] = { f: 90, a: 40, pr: .8, x: 1 };
+  assert.equal(run('suggestedRatio(log,.8).ratio', c), .72, 'a day the export limit cut short is left out');
+  assert.equal(run('sanitizedLog(log)["2026-12-05"].x', c), 1);
 });
 test('times read naturally', () => {
   assert.match(run('fmtTime(10.999)'), /^11/);
-  assert.equal(run('fmtDuration(1.5)'), '1h 30m');
+  assert.equal(run('fmtCents(18.755)'), '18.8¢'); assert.equal(run('fmtCents(30)'), '30¢');
 });
 
-test('a start-up surge is placed where spare sun covers it, and others fit around it', () => {
-  const c = environment();
-  // Spare sun peaks at 9.6 kW from 11 am to 2 pm and is 2.6 kW either side.
-  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 11 && i < 14 ? 10 : i >= 8 && i < 17 ? 3 : 0 }));
-  const ac = { kind: 'fixed', name: 'AC', kw: 2.5, hours: 3, from: 9, to: 17, startKw: 7, startHours: 0.5 };
-  const dish = { kind: 'fixed', name: 'Dishwasher', kw: 2, hours: 1, from: 9, to: 17 };
-  c.loads = run(`[${JSON.stringify(ac)}, ${JSON.stringify(dish)}].map(sanitizedLoad)`, c);
-  assert.equal(c.loads[0].startKw, 7);
-  const plan = run('planDay(rows, {...cfg, loads}, 0)', c);
-  const [a, d] = plan.items;
-  assert.ok(a.start >= 11 && a.start <= 11.5, `surge starts in the sunniest hours, not ${a.start}`);
-  assert.equal(a.surgeShare, 1);
-  assert.equal(a.kwh, 7 * 0.5 + 2.5 * 2.5);
-  assert.ok(d.share > 0.99, 'the dishwasher still gets full sun around it');
-  // A dull day: the surge can't be covered
-  c.rows = Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 9 && i < 16 ? 1.5 : 0 }));
-  const dull = run('planDay(rows, {...cfg, loads}, 0)', c).items[0];
-  assert.ok(dull.share < 0.5 && dull.surgeShare < 0.2);
-});
-
-test('a start-up surge is kept only when it is higher than the running draw and fits the run', () => {
-  const base = { kind: 'fixed', name: 'AC', kw: 2, hours: 2, from: 9, to: 17 };
-  const clean = v => JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify({ ...base, ...v })})`)));
-  assert.deepEqual(clean({ startKw: 7, startHours: 0.4 }), { ...base, startKw: 7, startHours: 0.5 });
-  for (const v of [{ startKw: 1.5, startHours: 0.5 }, { startKw: 7, startHours: 3 }, { startKw: 7, startHours: 2 }, { startKw: 7, startHours: 0 }, { startKw: 500, startHours: 0.5 }, { startKw: '7', startHours: 0.5 }])
-    assert.deepEqual(clean(v), base, JSON.stringify(v));
-  // Cleaning twice gives the same load, even when Hours isn't a whole quarter hour.
-  const odd = clean({ hours: 1.2, startKw: 7, startHours: 1.15 });
-  assert.deepEqual(JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify(odd)})`))), odd);
-  assert.equal(clean({ startKw: 7, startHours: 0.2 }).startHours, 0.25);
+test('fields from older versions are dropped: the start-up surge and the weekly car target', () => {
+  const clean = v => JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify(v)})`)));
+  assert.deepEqual(clean({ ...dish, startKw: 7, startHours: 0.5 }), dish);
+  assert.equal('weeklyKwh' in clean({ kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 8, to: 18, weeklyKwh: 35 }), false);
 });
 
 test('heating and cooling runs only on hot or cold days, at its own times, before other loads', () => {
@@ -185,57 +182,22 @@ test('heating and cooling runs only on hot or cold days, at its own times, befor
   assert.equal(c.loads[0].kind, 'climate');
   const withTemps = t => Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 8 && i < 17 ? 5 : 0, temp: t(i + 1) }));
   c.rows = withTemps(() => 22);
-  assert.equal(run('planDay(rows, {...cfg, loads}, 0)', c).items[0].status, 'off');
+  assert.equal(run('planDay(rows, {...cfg, loads})', c).items[0].status, 'off');
   c.rows = withTemps(h => (h === 14 ? 31 : 22));
-  const hot = run('planDay(rows, {...cfg, loads}, 0)', c).items;
-  assert.equal(hot[0].status, 'ok'); assert.equal(hot[0].mode, 'hot'); assert.equal(hot[0].temp, 31);
+  const hot = run('planDay(rows, {...cfg, loads})', c).items;
+  assert.equal(hot[0].status, 'ok'); assert.equal(hot[0].mode, 'hot');
   assert.deepEqual([hot[0].start, hot[0].end], [10, 16]);
-  assert.equal(hot[0].kwh, 45);
-  assert.ok(Math.abs(hot[0].gridKwh - 6 * (7.5 - 4.6)) < 1e-6, 'spare sun covers 4.6 kW, the grid the rest');
   assert.ok(hot[1].start < 10 || hot[1].start >= 16, 'the dishwasher goes outside the heat pump\'s hours');
+  const spare = run('planDay(rows, {...cfg, loads}).spare', c);
+  assert.equal(spare[12 * 4], 0, 'nothing is spare while it runs'); assert.equal(Number(spare[9 * 4].toFixed(1)), 4.6);
   c.rows = withTemps(h => (h === 9 ? 12 : 20));
-  const cold = run('planDay(rows, {...cfg, loads}, 0)', c).items[0];
+  const cold = run('planDay(rows, {...cfg, loads})', c).items[0];
   assert.equal(cold.mode, 'cold'); assert.deepEqual([cold.start, cold.end], [8, 15]);
   c.rows = withTemps(() => null);
-  assert.equal(run('planDay(rows, {...cfg, loads}, 0)', c).items[0].status, 'unknown');
-  c.rows = withTemps(() => 35);
-  assert.equal(run('planDay(rows, {...cfg, loads}, 17)', c).items[0].status, 'passed');
+  assert.equal(run('planDay(rows, {...cfg, loads})', c).items[0].status, 'unknown');
   // Bad shapes are refused
   for (const bad of [{ ...climate, kw: 0 }, { ...climate, hotAboveC: null, coldBelowC: null }, { ...climate, coldBelowC: 30 }, { ...climate, hotFrom: 16, hotTo: 10, coldBelowC: null }, { ...climate, hotFrom: 16, hotTo: 10 }, { ...climate, hotAboveC: 65 }])
     assert.equal(run(`sanitizedLoad(${JSON.stringify(bad)})`, c), null, JSON.stringify(bad));
   const hotOnly = JSON.parse(JSON.stringify(run(`sanitizedLoad(${JSON.stringify({ ...climate, coldBelowC: null })})`, c)));
   assert.equal(hotOnly.coldBelowC, null); assert.equal(hotOnly.hotAboveC, 25);
-});
-
-test('a weekly car target goes to the sunniest days', () => {
-  const c = environment();
-  const car = { kind: 'car', name: 'Car', kw: 7, minKw: 1.4, kwh: 0, from: 9, to: 17, kmPerKwh: 6, weeklyKwh: 35 };
-  c.cfg2 = run(`({...cfg, loads: [sanitizedLoad(${JSON.stringify(car)})]})`, c);
-  assert.equal(c.cfg2.loads[0].weeklyKwh, 35);
-  const day = (date, kw) => ({ date, rows: Array.from({ length: 24 }, (_, i) => ({ hour: i + 1, kw: i >= 9 && i < 16 ? kw : 0, temp: 20 })) });
-  c.days = [day('2026-12-23', 2), day('2026-12-24', 5), day('2026-12-25', 1), day('2026-12-26', 4.5)];
-  const week = run('weeklyCarPlan(days, cfg2, () => 0)', c);
-  // Four days of forecast carry 4/7 of the target, and the sunniest day covers it.
-  assert.equal(week.target, 20);
-  assert.deepEqual([...week.plan.keys()], ['2026-12-24']);
-  assert.ok(Math.abs([...week.plan.values()].reduce((a, b) => a + b, 0) - 20) < 1e-6);
-  assert.equal(week.left, 0);
-  // A rest day plans no charging, and a charging day charges only its share
-  c.week = week;
-  assert.equal(run("planDay(days[0].rows, dayConfig(cfg2, week, '2026-12-23'), 0)", c).items[0].status, 'rest');
-  const charge = run("planDay(days[1].rows, dayConfig(cfg2, week, '2026-12-24'), 0)", c).items[0];
-  assert.ok(Math.abs(charge.kwh - week.plan.get('2026-12-24')) < 0.01);
-  assert.equal(run('weeklyCarPlan(days, cfg, () => 0)', c), null, 'no target, no weekly plan');
-  // A settings object rebuilt with the same values still matches its car
-  c.copy = JSON.parse(JSON.stringify(c.cfg2));
-  assert.equal(run("planDay(days[0].rows, dayConfig(copy, week, '2026-12-23'), 0)", c).items[0].status, 'rest');
-  // No leftover of a few kWh becomes a day of its own, and fewer than 7 days scale the target
-  c.cfg3 = run(`({...cfg, loads: [sanitizedLoad(${JSON.stringify({ ...car, weeklyKwh: 140 })})]})`, c);
-  const short = run('weeklyCarPlan(days, cfg3, () => 0)', c);
-  assert.equal(short.target, 80);
-  assert.deepEqual([...short.plan.keys()].sort(), ['2026-12-23', '2026-12-24', '2026-12-26'], 'spread over the sunniest days when one is not enough');
-  c.cfg4 = run(`({...cfg, loads: [sanitizedLoad(${JSON.stringify({ ...car, weeklyKwh: 70 })})]})`, c);
-  c.days2 = [day('2026-12-23', 5.1), day('2026-12-24', 5), day('2026-12-25', 5), day('2026-12-26', 5), day('2026-12-27', 5), day('2026-12-28', 5), day('2026-12-29', 5)];
-  const big = run('weeklyCarPlan(days2, cfg4, () => 0)', c);
-  assert.ok([...big.plan.values()].every(v => v >= 3), 'no tiny charging days');
 });
